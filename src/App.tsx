@@ -17,6 +17,7 @@ import {
   buildKeyboardKeys,
   clampOctaveCount,
   clampStartOctave,
+  getDefaultStyleForVoice,
 } from "./lib/constants";
 import {
   getStoredCustomPresets,
@@ -159,6 +160,17 @@ export function App() {
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
     setSettings((prev) => {
       const next = { ...prev, ...patch };
+      if (patch.voice && patch.voice !== prev.voice && patch.brightness === undefined) {
+        const defTone = getDefaultStyleForVoice(patch.voice).tone;
+        next.brightness = defTone.brightness;
+        next.attack = defTone.attack;
+        next.decay = defTone.decay;
+        next.detune = defTone.detune;
+        next.stereoWidth = defTone.stereoWidth;
+        next.velocity = defTone.velocity;
+        next.reverbMix = defTone.reverbMix;
+        next.masterVolume = defTone.masterVolume;
+      }
       next.octaveCount = clampOctaveCount(next.octaveCount);
       if (patch.keyboardMode && patch.keyboardMode !== prev.keyboardMode) {
         if (patch.keyboardMode === "virtualpiano") {
@@ -171,9 +183,26 @@ export function App() {
   }, []);
 
   const handleApplyPreset = useCallback((preset: SoundPreset) => {
+    const {
+      brightness,
+      attack,
+      decay,
+      detune,
+      stereoWidth,
+      velocity,
+      reverbMix,
+      masterVolume,
+    } = preset.tone;
     setSettings((prev) => ({
       ...prev,
-      ...preset.tone,
+      brightness,
+      attack,
+      decay,
+      detune,
+      stereoWidth,
+      velocity,
+      reverbMix,
+      masterVolume,
     }));
   }, []);
 
@@ -182,6 +211,7 @@ export function App() {
     const newPreset: SoundPreset = {
       id: `preset_user_${Date.now()}`,
       name,
+      category: "Saved",
       builtIn: false,
       tone: {
         voice: cur.voice,

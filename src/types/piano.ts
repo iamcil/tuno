@@ -1,4 +1,25 @@
-export type VoiceId = "grand" | "upright" | "rhodes" | "harpsichord" | "organ";
+export type VoiceId =
+  | "grand"
+  | "upright"
+  | "rhodes"
+  | "wurlitzer"
+  | "clavinet"
+  | "celesta"
+  | "harpsichord"
+  | "organ"
+  | "pipe_organ"
+  | "nylon_guitar"
+  | "steel_guitar"
+  | "clean_electric_guitar"
+  | "concert_harp"
+  | "violin_ensemble"
+  | "upright_bass"
+  | "synth_bass"
+  | "vibraphone"
+  | "marimba"
+  | "brass_horn"
+  | "synth_lead"
+  | "synth_pad";
 
 export type KeyLabelMode = "both" | "notes" | "keys" | "off";
 
@@ -51,6 +72,7 @@ export interface VoicePreset {
   id: VoiceId;
   name: string;
   subtitle: string;
+  category: string;
   description: string;
 }
 
@@ -69,6 +91,8 @@ export interface ToneSettings {
 export interface SoundPreset {
   id: string;
   name: string;
+  category?: string;
+  forVoice?: VoiceId;
   builtIn?: boolean;
   tone: ToneSettings;
 }

@@ -7,6 +7,7 @@ import type {
 } from "../types/piano";
 import {
   DEFAULT_SETTINGS,
+  VOICE_PRESETS,
   clampOctaveCount,
   clampStartOctave,
 } from "./constants";
@@ -85,9 +86,15 @@ export function getStoredSettings(): AppSettings {
         : DEFAULT_SETTINGS.startOctave,
       octaveCount
     );
+    const validVoices = new Set(VOICE_PRESETS.map((v) => v.id));
+    const voice =
+      parsed.voice && validVoices.has(parsed.voice)
+        ? parsed.voice
+        : DEFAULT_SETTINGS.voice;
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      voice,
       octaveCount,
       startOctave,
       keyboardMode:

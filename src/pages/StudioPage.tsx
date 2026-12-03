@@ -654,9 +654,14 @@ export function StudioPage({
     const voicesCycle: VoiceId[] = [
       "grand",
       "rhodes",
-      "upright",
-      "harpsichord",
-      "organ",
+      "nylon_guitar",
+      "violin_ensemble",
+      "upright_bass",
+      "vibraphone",
+      "steel_guitar",
+      "clean_electric_guitar",
+      "brass_horn",
+      "synth_pad",
     ];
     const newTrack: StudioTrack = {
       id: `track_${Date.now()}`,

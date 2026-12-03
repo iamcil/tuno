@@ -1,19 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AudioLines,
+  Check,
   ChevronDown,
-  ChevronRight,
   Circle,
   Clock,
+  Keyboard,
   Maximize2,
   Minus,
   PanelLeftOpen,
+  Piano,
   Plus,
   RotateCcw,
   Save,
   SlidersHorizontal,
+  Sparkles,
   Square,
   Trash2,
   VolumeX,
+  X,
 } from "lucide-react";
 import type {
   AppSettings,
@@ -21,14 +26,13 @@ import type {
   PianoKeyInfo,
   RecordedEvent,
   SoundPreset,
-  VoiceId,
 } from "../types/piano";
 import {
-  DEFAULT_SETTINGS,
   MAX_OCTAVE_COUNT,
   MIN_OCTAVE_COUNT,
   VOICE_PRESETS,
   clampStartOctave,
+  getDefaultStyleForVoice,
   midiToNoteName,
 } from "../lib/constants";
 import { detectChord } from "../lib/musicTheory";
@@ -36,7 +40,6 @@ import { pianoEngine } from "../audio/pianoEngine";
 import { Button } from "../components/ui/Button";
 import { IconButton } from "../components/ui/IconButton";
 import { Modal } from "../components/ui/Modal";
-import { SelectDropdown, type SelectOption } from "../components/ui/SelectDropdown";
 import { PianoKeyboard } from "../components/piano/PianoKeyboard";
 
 interface PlayPageProps {
@@ -64,12 +67,6 @@ interface PlayPageProps {
   onExpandSidebar: () => void;
   onEnterFocusMode: () => void;
 }
-
-const VOICE_OPTIONS: SelectOption<VoiceId>[] = VOICE_PRESETS.map((v) => ({
-  value: v.id,
-  label: v.name,
-  hint: v.subtitle,
-}));
 
 const LABEL_MODE_OPTIONS: Array<{ value: KeyLabelMode; label: string }> = [
   { value: "both", label: "Both" },
@@ -121,10 +118,9 @@ function ToneSlider({ id, label, valuePct, onChange }: ToneSliderProps) {
   );
 }
 
-function toneMatchesPreset(settings: AppSettings, preset: SoundPreset): boolean {
+function toneMatchesStyle(settings: AppSettings, preset: SoundPreset): boolean {
   const t = preset.tone;
   return (
-    settings.voice === t.voice &&
     Math.abs(settings.brightness - t.brightness) < 0.015 &&
     Math.abs(settings.attack - t.attack) < 0.015 &&
     Math.abs(settings.decay - t.decay) < 0.015 &&
@@ -163,22 +159,49 @@ export function PlayPage({
 }: PlayPageProps) {
   const [metronomeOn, setMetronomeOn] = useState(false);
   const [currentBeatIdx, setCurrentBeatIdx] = useState(0);
+  const [instrumentMenuOpen, setInstrumentMenuOpen] = useState(false);
+  const [styleMenuOpen, setStyleMenuOpen] = useState(false);
   const [metronomeMenuOpen, setMetronomeMenuOpen] = useState(false);
-  const [optionsMenuOpen, setOptionsMenuOpen] = useState(false);
-  const [toneOpen, setToneOpen] = useState(false);
+  const [toneMenuOpen, setToneMenuOpen] = useState(false);
+  const [keyboardMenuOpen, setKeyboardMenuOpen] = useState(false);
 
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [takeTitle, setTakeTitle] = useState("");
   const [presetModalOpen, setPresetModalOpen] = useState(false);
   const [presetName, setPresetName] = useState("");
 
+  const instrumentMenuRef = useRef<HTMLDivElement>(null);
+  const styleMenuRef = useRef<HTMLDivElement>(null);
   const metronomeMenuRef = useRef<HTMLDivElement>(null);
-  const optionsMenuRef = useRef<HTMLDivElement>(null);
+  const toneMenuRef = useRef<HTMLDivElement>(null);
+  const keyboardMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!metronomeMenuOpen && !optionsMenuOpen) return;
+    if (
+      !instrumentMenuOpen &&
+      !styleMenuOpen &&
+      !metronomeMenuOpen &&
+      !toneMenuOpen &&
+      !keyboardMenuOpen
+    ) {
+      return;
+    }
     const handleOutside = (e: MouseEvent) => {
       const target = e.target as Node;
+      if (
+        instrumentMenuOpen &&
+        instrumentMenuRef.current &&
+        !instrumentMenuRef.current.contains(target)
+      ) {
+        setInstrumentMenuOpen(false);
+      }
+      if (
+        styleMenuOpen &&
+        styleMenuRef.current &&
+        !styleMenuRef.current.contains(target)
+      ) {
+        setStyleMenuOpen(false);
+      }
       if (
         metronomeMenuOpen &&
         metronomeMenuRef.current &&
@@ -187,17 +210,27 @@ export function PlayPage({
         setMetronomeMenuOpen(false);
       }
       if (
-        optionsMenuOpen &&
-        optionsMenuRef.current &&
-        !optionsMenuRef.current.contains(target)
+        toneMenuOpen &&
+        toneMenuRef.current &&
+        !toneMenuRef.current.contains(target)
       ) {
-        setOptionsMenuOpen(false);
+        setToneMenuOpen(false);
+      }
+      if (
+        keyboardMenuOpen &&
+        keyboardMenuRef.current &&
+        !keyboardMenuRef.current.contains(target)
+      ) {
+        setKeyboardMenuOpen(false);
       }
     };
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        setInstrumentMenuOpen(false);
+        setStyleMenuOpen(false);
         setMetronomeMenuOpen(false);
-        setOptionsMenuOpen(false);
+        setToneMenuOpen(false);
+        setKeyboardMenuOpen(false);
       }
     };
     window.addEventListener("mousedown", handleOutside);
@@ -206,7 +239,13 @@ export function PlayPage({
       window.removeEventListener("mousedown", handleOutside);
       window.removeEventListener("keydown", handleEsc);
     };
-  }, [metronomeMenuOpen, optionsMenuOpen]);
+  }, [
+    instrumentMenuOpen,
+    styleMenuOpen,
+    metronomeMenuOpen,
+    toneMenuOpen,
+    keyboardMenuOpen,
+  ]);
 
   useEffect(() => {
     if (!metronomeOn) {
@@ -245,26 +284,68 @@ export function PlayPage({
     [sortedActiveMidis]
   );
 
-  const matchingPreset = useMemo(
-    () => presets.find((p) => toneMatchesPreset(settings, p)) ?? null,
-    [presets, settings]
+  const activeVoice = useMemo(
+    () =>
+      VOICE_PRESETS.find((v) => v.id === settings.voice) ?? VOICE_PRESETS[0],
+    [settings.voice]
   );
 
-  const presetOptions = useMemo<SelectOption<string>[]>(() => {
-    const base: SelectOption<string>[] = presets.map((p) => ({
-      value: p.id,
-      label: p.name,
-      hint: p.builtIn ? "Built-in" : "Saved",
+  const instrumentGroups = useMemo(() => {
+    const groups = new Map<string, typeof VOICE_PRESETS>();
+    for (const v of VOICE_PRESETS) {
+      const list = groups.get(v.category) ?? [];
+      list.push(v);
+      groups.set(v.category, list);
+    }
+    return Array.from(groups.entries()).map(([category, items]) => ({
+      category,
+      items,
     }));
-    if (!matchingPreset) {
-      base.unshift({
-        value: "__custom__",
-        label: "Custom Tone",
-        hint: "Adjusted",
+  }, []);
+
+  const visibleStyles = useMemo(() => {
+    const specific = presets.filter((p) => p.forVoice === settings.voice);
+    const universal = presets.filter((p) => p.builtIn && !p.forVoice);
+    const saved = presets.filter((p) => !p.builtIn);
+    return { specific, universal, saved };
+  }, [presets, settings.voice]);
+
+  const matchingStyle = useMemo(() => {
+    const specificMatch = visibleStyles.specific.find((p) =>
+      toneMatchesStyle(settings, p)
+    );
+    if (specificMatch) return specificMatch;
+    const savedMatch = visibleStyles.saved.find((p) =>
+      toneMatchesStyle(settings, p)
+    );
+    if (savedMatch) return savedMatch;
+    return (
+      visibleStyles.universal.find((p) => toneMatchesStyle(settings, p)) ?? null
+    );
+  }, [visibleStyles, settings]);
+
+  const styleGroups = useMemo(() => {
+    const groups: Array<{ category: string; items: SoundPreset[] }> = [];
+    if (visibleStyles.specific.length > 0) {
+      groups.push({
+        category: `${activeVoice.name} Styles`,
+        items: visibleStyles.specific,
       });
     }
-    return base;
-  }, [presets, matchingPreset]);
+    if (visibleStyles.universal.length > 0) {
+      groups.push({
+        category: "Universal Styles",
+        items: visibleStyles.universal,
+      });
+    }
+    if (visibleStyles.saved.length > 0) {
+      groups.push({
+        category: "Saved",
+        items: visibleStyles.saved,
+      });
+    }
+    return groups;
+  }, [visibleStyles, activeVoice.name]);
 
   const beatsCount =
     settings.metronomeTimeSig === "3/4"
@@ -293,22 +374,22 @@ export function PlayPage({
 
   const handleConfirmPresetSave = (e: React.FormEvent) => {
     e.preventDefault();
-    onSavePreset(presetName.trim() || "Custom Preset");
+    onSavePreset(presetName.trim() || "Custom Style");
     setPresetModalOpen(false);
     setPresetName("");
   };
 
   const resetSoundShaping = () => {
+    const def = getDefaultStyleForVoice(settings.voice).tone;
     onUpdateSettings({
-      voice: DEFAULT_SETTINGS.voice,
-      masterVolume: DEFAULT_SETTINGS.masterVolume,
-      reverbMix: DEFAULT_SETTINGS.reverbMix,
-      velocity: DEFAULT_SETTINGS.velocity,
-      brightness: DEFAULT_SETTINGS.brightness,
-      attack: DEFAULT_SETTINGS.attack,
-      decay: DEFAULT_SETTINGS.decay,
-      detune: DEFAULT_SETTINGS.detune,
-      stereoWidth: DEFAULT_SETTINGS.stereoWidth,
+      masterVolume: def.masterVolume,
+      reverbMix: def.reverbMix,
+      velocity: def.velocity,
+      brightness: def.brightness,
+      attack: def.attack,
+      decay: def.decay,
+      detune: def.detune,
+      stereoWidth: def.stereoWidth,
     });
   };
 
@@ -323,8 +404,8 @@ export function PlayPage({
       <section className="bg-surface border border-line rounded-[var(--radius-xl)]">
         {/* Clean Minimal Toolbar */}
         <div className="px-4 sm:px-5 py-3 border-b border-line flex flex-wrap items-center justify-between gap-3">
-          {/* Left: Optional Sidebar Expand + Instrument + Sustain + Quiet Live Note Display */}
-          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          {/* Left: Sidebar Expand + Instrument + Style + Live Notes */}
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             {sidebarCollapsed && (
               <IconButton
                 variant="outline"
@@ -337,295 +418,390 @@ export function PlayPage({
               </IconButton>
             )}
 
-            <SelectDropdown
-              value={settings.voice}
-              options={VOICE_OPTIONS}
-              onChange={(voice) => onUpdateSettings({ voice })}
-              label="Instrument voice"
-              className="w-44"
-            />
-
-            <button
-              type="button"
-              onClick={onToggleSustain}
-              aria-pressed={sustainDown}
-              title="Hold notes after key release (Space)"
-              className={`h-9 px-3 flex items-center text-xs font-medium rounded-[var(--radius-lg)] border transition-colors cursor-pointer whitespace-nowrap ${
-                sustainDown
-                  ? "bg-accent text-accent-fg border-transparent"
-                  : "bg-surface text-ink-secondary border-line hover:bg-hover hover:text-ink-strong"
-              }`}
-            >
-              Sustain
-            </button>
-
-            <div className="hidden lg:flex items-center gap-2 pl-1 text-xs text-ink-subtle min-w-0">
-              {sortedActiveMidis.length > 0 ? (
-                <>
-                  <span className="font-mono tabular-nums text-ink-strong truncate max-w-[12rem]">
-                    {sortedActiveMidis.map((m) => midiToNoteName(m)).join(" · ")}
-                  </span>
-                  {detectedChord && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-display font-semibold text-ink-strong whitespace-nowrap">
-                        {detectedChord.symbol}
-                      </span>
-                    </>
-                  )}
-                </>
-              ) : (
-                <span className="text-ink-faint whitespace-nowrap">
-                  {isVirtualPiano
-                    ? "Click keys or type 1–m to play"
-                    : "Click keys or press Z–/ to play"}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Right: Octaves, Metronome, Options, Record */}
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {/* Quick Visible Octaves Stepper */}
-            <div
-              className="flex items-center h-9 bg-subtle border border-line rounded-[var(--radius-lg)] px-1 gap-0.5"
-              title="Number of octaves displayed at a time"
-            >
-              <IconButton
-                variant="ghost"
-                size="xs"
-                label="Show fewer octaves"
-                disabled={octaveSpan <= MIN_OCTAVE_COUNT}
-                onClick={() => {
-                  const nextCount = Math.max(MIN_OCTAVE_COUNT, octaveSpan - 1);
-                  onUpdateSettings({
-                    octaveCount: nextCount,
-                    startOctave: clampStartOctave(settings.startOctave, nextCount),
-                  });
-                }}
-              >
-                <Minus className="w-3 h-3" strokeWidth={2} />
-              </IconButton>
-              <span className="text-xs font-mono tabular-nums text-ink-strong min-w-[3.25rem] text-center whitespace-nowrap">
-                {octaveSpan} Oct
-              </span>
-              <IconButton
-                variant="ghost"
-                size="xs"
-                label="Show more octaves"
-                disabled={octaveSpan >= MAX_OCTAVE_COUNT}
-                onClick={() => {
-                  const nextCount = Math.min(MAX_OCTAVE_COUNT, octaveSpan + 1);
-                  onUpdateSettings({
-                    octaveCount: nextCount,
-                    startOctave: clampStartOctave(settings.startOctave, nextCount),
-                  });
-                }}
-              >
-                <Plus className="w-3 h-3" strokeWidth={2} />
-              </IconButton>
-            </div>
-
-            {/* Metronome Dropdown Menu */}
-            <div ref={metronomeMenuRef} className="relative">
+            {/* Instrument Dropdown */}
+            <div ref={instrumentMenuRef} className="relative">
               <button
                 type="button"
+                aria-label="Select instrument"
+                aria-expanded={instrumentMenuOpen}
                 onClick={() => {
-                  setMetronomeMenuOpen((v) => !v);
-                  setOptionsMenuOpen(false);
+                  setInstrumentMenuOpen((v) => !v);
+                  setStyleMenuOpen(false);
+                  setToneMenuOpen(false);
+                  setKeyboardMenuOpen(false);
+                  setMetronomeMenuOpen(false);
                 }}
-                aria-expanded={metronomeMenuOpen}
-                className={`h-9 px-3 flex items-center gap-2 text-xs font-medium rounded-[var(--radius-lg)] border transition-colors cursor-pointer whitespace-nowrap ${
-                  metronomeOn
-                    ? "bg-accent text-accent-fg border-transparent"
-                    : "bg-surface text-ink-secondary border-line hover:bg-hover hover:text-ink-strong"
-                }`}
+                className="h-9 px-3 min-w-[10.5rem] max-w-[14rem] flex items-center justify-between gap-2 text-xs font-medium bg-surface text-ink-strong border border-line rounded-[var(--radius-lg)] hover:bg-hover hover:border-line-strong transition-colors cursor-pointer"
               >
-                <Clock className="w-3.5 h-3.5" strokeWidth={1.75} />
-                <span className="font-mono tabular-nums">
-                  {metronomeOn ? `${settings.metronomeBpm} BPM` : "Metronome"}
+                <span className="flex items-center gap-2 min-w-0">
+                  <Piano
+                    className="w-3.5 h-3.5 text-ink-muted shrink-0"
+                    strokeWidth={1.75}
+                  />
+                  <span className="truncate">{activeVoice.name}</span>
                 </span>
+                <ChevronDown
+                  className="w-3.5 h-3.5 text-ink-muted shrink-0"
+                  strokeWidth={1.75}
+                />
               </button>
 
-              {metronomeMenuOpen && (
-                <div className="absolute right-0 mt-2 w-64 z-40 p-4 bg-surface-glass backdrop-blur-md border border-line rounded-[var(--radius-xl)] space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-ink-strong">
-                      Metronome
-                    </span>
-                    <Button
-                      variant={metronomeOn ? "primary" : "outline"}
-                      size="xs"
-                      onClick={() => setMetronomeOn((v) => !v)}
-                    >
-                      {metronomeOn ? "On" : "Off"}
-                    </Button>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-line-subtle">
-                    <span className="text-xs text-ink-muted">Tempo</span>
-                    <div className="flex items-center gap-1.5">
-                      <IconButton
-                        variant="outline"
-                        size="xs"
-                        label="Decrease BPM"
-                        onClick={() =>
-                          onUpdateSettings({
-                            metronomeBpm: Math.max(40, settings.metronomeBpm - 4),
-                          })
-                        }
-                      >
-                        <Minus className="w-3 h-3" strokeWidth={2} />
-                      </IconButton>
-                      <span className="text-xs font-mono tabular-nums text-ink-strong min-w-[3.5rem] text-center">
-                        {settings.metronomeBpm} BPM
-                      </span>
-                      <IconButton
-                        variant="outline"
-                        size="xs"
-                        label="Increase BPM"
-                        onClick={() =>
-                          onUpdateSettings({
-                            metronomeBpm: Math.min(220, settings.metronomeBpm + 4),
-                          })
-                        }
-                      >
-                        <Plus className="w-3 h-3" strokeWidth={2} />
-                      </IconButton>
+              {instrumentMenuOpen && (
+                <div className="absolute left-0 mt-2 w-76 max-w-[calc(100vw-2rem)] max-h-[25rem] overflow-y-auto z-40 p-3 bg-surface-glass backdrop-blur-md border border-line rounded-[var(--radius-xl)] space-y-3">
+                  {instrumentGroups.map((group) => (
+                    <div key={group.category} className="space-y-1">
+                      <div className="px-2 text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
+                        {group.category}
+                      </div>
+                      <div className="space-y-0.5">
+                        {group.items.map((voice) => {
+                          const active = settings.voice === voice.id;
+                          return (
+                            <button
+                              key={voice.id}
+                              type="button"
+                              onClick={() => {
+                                onUpdateSettings({ voice: voice.id });
+                                setInstrumentMenuOpen(false);
+                              }}
+                              className={`w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-left rounded-[var(--radius-md)] transition-colors cursor-pointer ${
+                                active ? "bg-hover-strong" : "hover:bg-hover"
+                              }`}
+                            >
+                              <span className="min-w-0">
+                                <span className="block text-xs font-medium text-ink-strong truncate">
+                                  {voice.name}
+                                </span>
+                                <span className="block text-[11px] text-ink-subtle truncate">
+                                  {voice.subtitle}
+                                </span>
+                              </span>
+                              {active && (
+                                <Check
+                                  className="w-3.5 h-3.5 text-ink-strong shrink-0"
+                                  strokeWidth={2}
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-
-                  {metronomeOn && (
-                    <div
-                      className="flex items-center justify-center gap-1.5 pt-1"
-                      aria-hidden="true"
-                    >
-                      {Array.from({ length: beatsCount }).map((_, idx) => (
-                        <span
-                          key={idx}
-                          className={`w-2 h-2 rounded-[var(--radius-xs)] transition-colors ${
-                            idx === currentBeatIdx ? "bg-ink-strong" : "bg-line-strong"
-                          }`}
-                        />
-                      ))}
-                    </div>
-                  )}
+                  ))}
                 </div>
               )}
             </div>
 
-            {/* Piano & Sound Options Dropdown Menu */}
-            <div ref={optionsMenuRef} className="relative">
+            {/* Style Dropdown */}
+            <div ref={styleMenuRef} className="relative">
               <button
                 type="button"
+                aria-label="Select sound style"
+                aria-expanded={styleMenuOpen}
                 onClick={() => {
-                  setOptionsMenuOpen((v) => !v);
+                  setStyleMenuOpen((v) => !v);
+                  setInstrumentMenuOpen(false);
+                  setToneMenuOpen(false);
+                  setKeyboardMenuOpen(false);
                   setMetronomeMenuOpen(false);
                 }}
-                aria-expanded={optionsMenuOpen}
-                className="h-9 px-3 flex items-center gap-2 text-xs font-medium bg-surface text-ink-secondary border border-line rounded-[var(--radius-lg)] hover:bg-hover hover:text-ink-strong transition-colors cursor-pointer whitespace-nowrap"
+                className="h-9 px-3 min-w-[9.5rem] max-w-[13rem] flex items-center justify-between gap-2 text-xs font-medium bg-surface text-ink-strong border border-line rounded-[var(--radius-lg)] hover:bg-hover hover:border-line-strong transition-colors cursor-pointer"
               >
-                <SlidersHorizontal className="w-3.5 h-3.5" strokeWidth={1.75} />
-                <span>Options</span>
+                <span className="flex items-center gap-2 min-w-0">
+                  <Sparkles
+                    className="w-3.5 h-3.5 text-ink-muted shrink-0"
+                    strokeWidth={1.75}
+                  />
+                  <span className="truncate">
+                    {matchingStyle ? matchingStyle.name : "Custom Style"}
+                  </span>
+                </span>
+                <ChevronDown
+                  className="w-3.5 h-3.5 text-ink-muted shrink-0"
+                  strokeWidth={1.75}
+                />
               </button>
 
-              {optionsMenuOpen && (
-                <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] max-h-[75vh] overflow-y-auto z-40 p-4 bg-surface-glass backdrop-blur-md border border-line rounded-[var(--radius-xl)] space-y-4">
-                  {/* Keyboard Mode */}
+              {styleMenuOpen && (
+                <div className="absolute left-0 mt-2 w-72 max-w-[calc(100vw-2rem)] max-h-[24rem] overflow-y-auto z-40 p-3 bg-surface-glass backdrop-blur-md border border-line rounded-[var(--radius-xl)] space-y-3">
+                  {styleGroups.map((group) => (
+                    <div key={group.category} className="space-y-1">
+                      <div className="px-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-subtle truncate">
+                        {group.category}
+                      </div>
+                      <div className="space-y-0.5">
+                        {group.items.map((preset) => {
+                          const active = matchingStyle?.id === preset.id;
+                          return (
+                            <div
+                              key={preset.id}
+                              className={`flex items-center rounded-[var(--radius-md)] transition-colors ${
+                                active ? "bg-hover-strong" : "hover:bg-hover"
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onApplyPreset(preset);
+                                  setStyleMenuOpen(false);
+                                }}
+                                className="flex-1 min-w-0 px-2.5 py-1.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                              >
+                                <span className="text-xs font-medium text-ink-strong truncate">
+                                  {preset.name}
+                                </span>
+                                {active && (
+                                  <Check
+                                    className="w-3.5 h-3.5 text-ink-strong shrink-0"
+                                    strokeWidth={2}
+                                  />
+                                )}
+                              </button>
+                              {!preset.builtIn && (
+                                <button
+                                  type="button"
+                                  aria-label={`Delete ${preset.name}`}
+                                  onClick={() => onDeletePreset(preset.id)}
+                                  className="p-1.5 mr-1 text-ink-faint hover:text-danger-text transition-colors cursor-pointer shrink-0"
+                                >
+                                  <Trash2 className="w-3 h-3" strokeWidth={1.75} />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {sortedActiveMidis.length > 0 && (
+              <div className="hidden lg:flex items-center gap-2 pl-1 text-xs text-ink-subtle min-w-0">
+                <span className="font-mono tabular-nums text-ink-strong truncate max-w-[12rem]">
+                  {sortedActiveMidis.map((m) => midiToNoteName(m)).join(" · ")}
+                </span>
+                {detectedChord && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-display font-semibold text-ink-strong whitespace-nowrap">
+                      {detectedChord.symbol}
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Right: Tone Shaping, Keyboard, Metronome, Focus, Silence, Sustain, Record */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* Tone Shaping Popover */}
+            <div ref={toneMenuRef} className="relative group">
+              <button
+                type="button"
+                aria-label="Tone Shaping"
+                onClick={() => {
+                  setToneMenuOpen((v) => !v);
+                  setInstrumentMenuOpen(false);
+                  setStyleMenuOpen(false);
+                  setKeyboardMenuOpen(false);
+                  setMetronomeMenuOpen(false);
+                }}
+                aria-expanded={toneMenuOpen}
+                className={`w-9 h-9 flex items-center justify-center rounded-[var(--radius-lg)] border transition-colors cursor-pointer ${
+                  toneMenuOpen
+                    ? "bg-accent text-accent-fg border-transparent"
+                    : "bg-surface text-ink-secondary border-line hover:bg-hover hover:text-ink-strong"
+                }`}
+              >
+                <SlidersHorizontal className="w-4 h-4" strokeWidth={1.75} />
+              </button>
+
+              {!toneMenuOpen && (
+                <span
+                  role="tooltip"
+                  className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 text-[11px] font-medium whitespace-nowrap rounded-[var(--radius-md)] bg-elevated text-ink-strong border border-line opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity z-50"
+                >
+                  Tone Shaping
+                </span>
+              )}
+
+              {toneMenuOpen && (
+                <div className="absolute right-0 mt-2 w-[23rem] sm:w-[25rem] max-w-[calc(100vw-2rem)] z-40 p-4 bg-surface-glass backdrop-blur-md border border-line rounded-[var(--radius-xl)] space-y-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-ink-strong">
+                      Tone Shaping
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        onClick={() => {
+                          setPresetName("");
+                          setToneMenuOpen(false);
+                          setPresetModalOpen(true);
+                        }}
+                      >
+                        <Save className="w-3 h-3" strokeWidth={1.75} />
+                        <span>Save Style</span>
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        onClick={resetSoundShaping}
+                      >
+                        <RotateCcw className="w-3 h-3" strokeWidth={1.75} />
+                        <span>Reset</span>
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-3 pt-2.5 border-t border-line-subtle">
+                    <ToneSlider
+                      id="tone-volume"
+                      label="Volume"
+                      valuePct={Math.round(settings.masterVolume * 100)}
+                      onChange={(pct) =>
+                        onUpdateSettings({ masterVolume: pct / 100 })
+                      }
+                    />
+                    <ToneSlider
+                      id="tone-reverb"
+                      label="Room Reverb"
+                      valuePct={Math.round(settings.reverbMix * 100)}
+                      onChange={(pct) =>
+                        onUpdateSettings({ reverbMix: pct / 100 })
+                      }
+                    />
+                    <ToneSlider
+                      id="tone-brightness"
+                      label="Brightness"
+                      valuePct={Math.round(settings.brightness * 100)}
+                      onChange={(pct) =>
+                        onUpdateSettings({ brightness: pct / 100 })
+                      }
+                    />
+                    <ToneSlider
+                      id="tone-attack"
+                      label="Hammer Attack"
+                      valuePct={Math.round(settings.attack * 100)}
+                      onChange={(pct) =>
+                        onUpdateSettings({ attack: pct / 100 })
+                      }
+                    />
+                    <ToneSlider
+                      id="tone-decay"
+                      label="Sustain Tail"
+                      valuePct={Math.round(settings.decay * 100)}
+                      onChange={(pct) =>
+                        onUpdateSettings({ decay: pct / 100 })
+                      }
+                    />
+                    <ToneSlider
+                      id="tone-detune"
+                      label="Warm Detune"
+                      valuePct={Math.round(settings.detune * 100)}
+                      onChange={(pct) =>
+                        onUpdateSettings({ detune: pct / 100 })
+                      }
+                    />
+                    <ToneSlider
+                      id="tone-stereo"
+                      label="Stereo Width"
+                      valuePct={Math.round(settings.stereoWidth * 100)}
+                      onChange={(pct) =>
+                        onUpdateSettings({ stereoWidth: pct / 100 })
+                      }
+                    />
+                    <ToneSlider
+                      id="tone-velocity"
+                      label="Touch Velocity"
+                      valuePct={Math.round(settings.velocity * 100)}
+                      onChange={(pct) =>
+                        onUpdateSettings({ velocity: Math.max(0.3, pct / 100) })
+                      }
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Keyboard & Octaves Popover */}
+            <div ref={keyboardMenuRef} className="relative group">
+              <button
+                type="button"
+                aria-label="Keyboard & Octaves"
+                onClick={() => {
+                  setKeyboardMenuOpen((v) => !v);
+                  setInstrumentMenuOpen(false);
+                  setStyleMenuOpen(false);
+                  setToneMenuOpen(false);
+                  setMetronomeMenuOpen(false);
+                }}
+                aria-expanded={keyboardMenuOpen}
+                className={`w-9 h-9 flex items-center justify-center rounded-[var(--radius-lg)] border transition-colors cursor-pointer ${
+                  keyboardMenuOpen
+                    ? "bg-accent text-accent-fg border-transparent"
+                    : "bg-surface text-ink-secondary border-line hover:bg-hover hover:text-ink-strong"
+                }`}
+              >
+                <Keyboard className="w-4 h-4" strokeWidth={1.75} />
+              </button>
+
+              {!keyboardMenuOpen && (
+                <span
+                  role="tooltip"
+                  className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 text-[11px] font-medium whitespace-nowrap rounded-[var(--radius-md)] bg-elevated text-ink-strong border border-line opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity z-50"
+                >
+                  Keyboard ({octaveSpan} Oct)
+                </span>
+              )}
+
+              {keyboardMenuOpen && (
+                <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] z-40 p-4 bg-surface-glass backdrop-blur-md border border-line rounded-[var(--radius-xl)] space-y-4">
+                  {/* Octaves Shown */}
                   <div className="space-y-1.5">
-                    <div className="text-xs font-medium text-ink-strong">
-                      Keyboard Mode
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-ink-strong">
+                        Octaves Shown
+                      </span>
+                      <span className="text-2xs font-mono tabular-nums text-ink-subtle">
+                        {octaveSpan} {octaveSpan === 1 ? "octave" : "octaves"}
+                      </span>
                     </div>
-                    <div className="grid grid-cols-2 gap-1 p-1 bg-subtle border border-line rounded-[var(--radius-lg)]">
-                      {(
-                        [
-                          { value: "daw", label: "DAW / Synth" },
-                          { value: "virtualpiano", label: "VirtualPiano" },
-                        ] as const
-                      ).map((opt) => (
+                    <div className="grid grid-cols-7 gap-1 p-1 bg-subtle border border-line rounded-[var(--radius-lg)]">
+                      {Array.from(
+                        { length: MAX_OCTAVE_COUNT - MIN_OCTAVE_COUNT + 1 },
+                        (_, idx) => MIN_OCTAVE_COUNT + idx
+                      ).map((count) => (
                         <button
-                          key={opt.value}
+                          key={count}
                           type="button"
-                          onClick={() => {
-                            onPanicStop();
-                            onUpdateSettings({ keyboardMode: opt.value });
-                          }}
-                          className={`py-1 text-xs rounded-[var(--radius-md)] transition-colors cursor-pointer whitespace-nowrap ${
-                            settings.keyboardMode === opt.value
+                          onClick={() =>
+                            onUpdateSettings({
+                              octaveCount: count,
+                              startOctave: clampStartOctave(
+                                settings.startOctave,
+                                count
+                              ),
+                            })
+                          }
+                          className={`py-1 text-xs font-mono tabular-nums rounded-[var(--radius-md)] transition-colors cursor-pointer ${
+                            octaveSpan === count
                               ? "bg-elevated text-ink-strong font-medium border border-line"
                               : "text-ink-muted hover:text-ink-strong border border-transparent"
                           }`}
                         >
-                          {opt.label}
+                          {count}
                         </button>
                       ))}
                     </div>
                   </div>
 
-                  {/* Key Labels */}
-                  <div className="space-y-1.5 pt-3 border-t border-line-subtle">
-                    <div className="text-xs font-medium text-ink-strong">
-                      Key Labels
-                    </div>
-                    <div className="grid grid-cols-4 gap-1 p-1 bg-subtle border border-line rounded-[var(--radius-lg)]">
-                      {LABEL_MODE_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          onClick={() => onUpdateSettings({ keyLabelMode: opt.value })}
-                          className={`py-1 text-xs rounded-[var(--radius-md)] transition-colors cursor-pointer ${
-                            settings.keyLabelMode === opt.value
-                              ? "bg-elevated text-ink-strong font-medium border border-line"
-                              : "text-ink-muted hover:text-ink-strong border border-transparent"
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Octave Controls */}
+                  {/* Piano Range & Typing Octave */}
                   <div className="space-y-2.5 pt-3 border-t border-line-subtle">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-ink-strong">
-                          Octaves Shown
-                        </span>
-                        <span className="text-2xs font-mono tabular-nums text-ink-subtle">
-                          {octaveSpan} {octaveSpan === 1 ? "octave" : "octaves"}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-7 gap-1 p-1 bg-subtle border border-line rounded-[var(--radius-lg)]">
-                        {Array.from(
-                          { length: MAX_OCTAVE_COUNT - MIN_OCTAVE_COUNT + 1 },
-                          (_, idx) => MIN_OCTAVE_COUNT + idx
-                        ).map((count) => (
-                          <button
-                            key={count}
-                            type="button"
-                            onClick={() =>
-                              onUpdateSettings({
-                                octaveCount: count,
-                                startOctave: clampStartOctave(
-                                  settings.startOctave,
-                                  count
-                                ),
-                              })
-                            }
-                            className={`py-1 text-xs font-mono tabular-nums rounded-[var(--radius-md)] transition-colors cursor-pointer ${
-                              octaveSpan === count
-                                ? "bg-elevated text-ink-strong font-medium border border-line"
-                                : "text-ink-muted hover:text-ink-strong border border-transparent"
-                            }`}
-                          >
-                            {count}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 pt-1">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-xs text-ink-muted">Piano Range</span>
                       <div className="flex items-center gap-1">
                         <IconButton
@@ -694,178 +870,213 @@ export function PlayPage({
                     </div>
                   </div>
 
-                  {/* Sound Presets */}
-                  <div className="space-y-2 pt-3 border-t border-line-subtle">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium text-ink-strong">
-                        Sound Preset
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          onClick={() => {
-                            setPresetName("");
-                            setOptionsMenuOpen(false);
-                            setPresetModalOpen(true);
-                          }}
-                        >
-                          <Save className="w-3 h-3" strokeWidth={1.75} />
-                          <span>Save</span>
-                        </Button>
-                        {matchingPreset && !matchingPreset.builtIn && (
-                          <IconButton
-                            variant="outline"
-                            size="xs"
-                            label="Delete custom preset"
-                            onClick={() => onDeletePreset(matchingPreset.id)}
-                          >
-                            <Trash2 className="w-3 h-3" strokeWidth={1.75} />
-                          </IconButton>
-                        )}
-                      </div>
+                  {/* Keyboard Mode */}
+                  <div className="space-y-1.5 pt-3 border-t border-line-subtle">
+                    <div className="text-xs font-medium text-ink-strong">
+                      Keyboard Mode
                     </div>
-                    <SelectDropdown
-                      value={matchingPreset ? matchingPreset.id : "__custom__"}
-                      options={presetOptions}
-                      onChange={(id) => {
-                        const found = presets.find((p) => p.id === id);
-                        if (found) onApplyPreset(found);
-                      }}
-                      label="Sound presets"
-                      className="w-full"
-                    />
-                  </div>
-
-                  {/* Collapsible Tone Shaping Sliders */}
-                  <div className="pt-3 border-t border-line-subtle space-y-3">
-                    <button
-                      type="button"
-                      onClick={() => setToneOpen((v) => !v)}
-                      className="w-full flex items-center justify-between text-xs font-medium text-ink-strong cursor-pointer"
-                    >
-                      <span>Tone Shaping</span>
-                      {toneOpen ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-ink-muted" />
-                      ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-ink-muted" />
-                      )}
-                    </button>
-
-                    {toneOpen && (
-                      <div className="space-y-3 pt-1">
-                        <ToneSlider
-                          id="tone-volume"
-                          label="Volume"
-                          valuePct={Math.round(settings.masterVolume * 100)}
-                          onChange={(pct) =>
-                            onUpdateSettings({ masterVolume: pct / 100 })
-                          }
-                        />
-                        <ToneSlider
-                          id="tone-reverb"
-                          label="Room Reverb"
-                          valuePct={Math.round(settings.reverbMix * 100)}
-                          onChange={(pct) =>
-                            onUpdateSettings({ reverbMix: pct / 100 })
-                          }
-                        />
-                        <ToneSlider
-                          id="tone-brightness"
-                          label="Brightness"
-                          valuePct={Math.round(settings.brightness * 100)}
-                          onChange={(pct) =>
-                            onUpdateSettings({ brightness: pct / 100 })
-                          }
-                        />
-                        <ToneSlider
-                          id="tone-attack"
-                          label="Hammer Attack"
-                          valuePct={Math.round(settings.attack * 100)}
-                          onChange={(pct) =>
-                            onUpdateSettings({ attack: pct / 100 })
-                          }
-                        />
-                        <ToneSlider
-                          id="tone-decay"
-                          label="Sustain Tail"
-                          valuePct={Math.round(settings.decay * 100)}
-                          onChange={(pct) =>
-                            onUpdateSettings({ decay: pct / 100 })
-                          }
-                        />
-                        <ToneSlider
-                          id="tone-detune"
-                          label="Warm Detune"
-                          valuePct={Math.round(settings.detune * 100)}
-                          onChange={(pct) =>
-                            onUpdateSettings({ detune: pct / 100 })
-                          }
-                        />
-                        <ToneSlider
-                          id="tone-stereo"
-                          label="Stereo Width"
-                          valuePct={Math.round(settings.stereoWidth * 100)}
-                          onChange={(pct) =>
-                            onUpdateSettings({ stereoWidth: pct / 100 })
-                          }
-                        />
-                        <ToneSlider
-                          id="tone-velocity"
-                          label="Touch Velocity"
-                          valuePct={Math.round(settings.velocity * 100)}
-                          onChange={(pct) =>
-                            onUpdateSettings({ velocity: Math.max(0.3, pct / 100) })
-                          }
-                        />
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          onClick={resetSoundShaping}
-                          className="w-full"
+                    <div className="grid grid-cols-2 gap-1 p-1 bg-subtle border border-line rounded-[var(--radius-lg)]">
+                      {(
+                        [
+                          { value: "daw", label: "DAW / Synth" },
+                          { value: "virtualpiano", label: "VirtualPiano" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            onPanicStop();
+                            onUpdateSettings({ keyboardMode: opt.value });
+                          }}
+                          className={`py-1 text-xs rounded-[var(--radius-md)] transition-colors cursor-pointer whitespace-nowrap ${
+                            settings.keyboardMode === opt.value
+                              ? "bg-elevated text-ink-strong font-medium border border-line"
+                              : "text-ink-muted hover:text-ink-strong border border-transparent"
+                          }`}
                         >
-                          <RotateCcw className="w-3 h-3" strokeWidth={1.75} />
-                          <span>Reset Tone</span>
-                        </Button>
-                      </div>
-                    )}
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
-                  {/* Focus Mode & Panic Stop */}
-                  <div className="pt-3 border-t border-line-subtle space-y-2">
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      onClick={() => {
-                        setOptionsMenuOpen(false);
-                        onEnterFocusMode();
-                      }}
-                      className="w-full"
-                    >
-                      <Maximize2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      <span>Focus Mode (Alt+F)</span>
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      onClick={() => {
-                        onPanicStop();
-                        setOptionsMenuOpen(false);
-                      }}
-                      className="w-full"
-                    >
-                      <VolumeX className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      <span>Silence All Notes (Esc)</span>
-                    </Button>
+                  {/* Key Labels */}
+                  <div className="space-y-1.5 pt-3 border-t border-line-subtle">
+                    <div className="text-xs font-medium text-ink-strong">
+                      Key Labels
+                    </div>
+                    <div className="grid grid-cols-4 gap-1 p-1 bg-subtle border border-line rounded-[var(--radius-lg)]">
+                      {LABEL_MODE_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => onUpdateSettings({ keyLabelMode: opt.value })}
+                          className={`py-1 text-xs rounded-[var(--radius-md)] transition-colors cursor-pointer ${
+                            settings.keyLabelMode === opt.value
+                              ? "bg-elevated text-ink-strong font-medium border border-line"
+                              : "text-ink-muted hover:text-ink-strong border border-transparent"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               )}
             </div>
 
+            {/* Metronome Dropdown Menu */}
+            <div ref={metronomeMenuRef} className="relative group">
+              <button
+                type="button"
+                aria-label={
+                  metronomeOn
+                    ? `Metronome (${settings.metronomeBpm} BPM)`
+                    : "Metronome"
+                }
+                onClick={() => {
+                  setMetronomeMenuOpen((v) => !v);
+                  setInstrumentMenuOpen(false);
+                  setStyleMenuOpen(false);
+                  setToneMenuOpen(false);
+                  setKeyboardMenuOpen(false);
+                }}
+                aria-expanded={metronomeMenuOpen}
+                className={`w-9 h-9 flex items-center justify-center rounded-[var(--radius-lg)] border transition-colors cursor-pointer ${
+                  metronomeOn
+                    ? "bg-accent text-accent-fg border-transparent"
+                    : "bg-surface text-ink-secondary border-line hover:bg-hover hover:text-ink-strong"
+                }`}
+              >
+                <Clock className="w-4 h-4" strokeWidth={1.75} />
+              </button>
+
+              {!metronomeMenuOpen && (
+                <span
+                  role="tooltip"
+                  className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 text-[11px] font-medium font-mono tabular-nums whitespace-nowrap rounded-[var(--radius-md)] bg-elevated text-ink-strong border border-line opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity z-50"
+                >
+                  {metronomeOn ? `${settings.metronomeBpm} BPM` : "Metronome"}
+                </span>
+              )}
+
+              {metronomeMenuOpen && (
+                <div className="absolute right-0 mt-2 w-64 z-40 p-4 bg-surface-glass backdrop-blur-md border border-line rounded-[var(--radius-xl)] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-ink-strong">
+                      Metronome
+                    </span>
+                    <Button
+                      variant={metronomeOn ? "primary" : "outline"}
+                      size="xs"
+                      onClick={() => setMetronomeOn((v) => !v)}
+                    >
+                      {metronomeOn ? "On" : "Off"}
+                    </Button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-line-subtle">
+                    <span className="text-xs text-ink-muted">Tempo</span>
+                    <div className="flex items-center gap-1.5">
+                      <IconButton
+                        variant="outline"
+                        size="xs"
+                        label="Decrease BPM"
+                        onClick={() =>
+                          onUpdateSettings({
+                            metronomeBpm: Math.max(40, settings.metronomeBpm - 4),
+                          })
+                        }
+                      >
+                        <Minus className="w-3 h-3" strokeWidth={2} />
+                      </IconButton>
+                      <span className="text-xs font-mono tabular-nums text-ink-strong min-w-[3.5rem] text-center">
+                        {settings.metronomeBpm} BPM
+                      </span>
+                      <IconButton
+                        variant="outline"
+                        size="xs"
+                        label="Increase BPM"
+                        onClick={() =>
+                          onUpdateSettings({
+                            metronomeBpm: Math.min(220, settings.metronomeBpm + 4),
+                          })
+                        }
+                      >
+                        <Plus className="w-3 h-3" strokeWidth={2} />
+                      </IconButton>
+                    </div>
+                  </div>
+
+                  {metronomeOn && (
+                    <div
+                      className="flex items-center justify-center gap-1.5 pt-1"
+                      aria-hidden="true"
+                    >
+                      {Array.from({ length: beatsCount }).map((_, idx) => (
+                        <span
+                          key={idx}
+                          className={`w-2 h-2 rounded-[var(--radius-xs)] transition-colors ${
+                            idx === currentBeatIdx ? "bg-ink-strong" : "bg-line-strong"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Focus Mode Button */}
+            <div className="relative group">
+              <button
+                type="button"
+                aria-label="Focus Mode (Alt+F)"
+                onClick={() => {
+                  setInstrumentMenuOpen(false);
+                  setStyleMenuOpen(false);
+                  setToneMenuOpen(false);
+                  setKeyboardMenuOpen(false);
+                  setMetronomeMenuOpen(false);
+                  onEnterFocusMode();
+                }}
+                className="w-9 h-9 flex items-center justify-center rounded-[var(--radius-lg)] border bg-surface text-ink-secondary border-line hover:bg-hover hover:text-ink-strong transition-colors cursor-pointer"
+              >
+                <Maximize2 className="w-4 h-4" strokeWidth={1.75} />
+              </button>
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 text-[11px] font-medium whitespace-nowrap rounded-[var(--radius-md)] bg-elevated text-ink-strong border border-line opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity z-50"
+              >
+                Focus Mode
+              </span>
+            </div>
+
+            {/* Silence All Notes Button */}
+            <div className="relative group">
+              <button
+                type="button"
+                aria-label="Silence All Notes (Esc)"
+                onClick={onPanicStop}
+                className="w-9 h-9 flex items-center justify-center rounded-[var(--radius-lg)] border bg-surface text-ink-secondary border-line hover:bg-hover hover:text-ink-strong transition-colors cursor-pointer"
+              >
+                <VolumeX className="w-4 h-4" strokeWidth={1.75} />
+              </button>
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 text-[11px] font-medium whitespace-nowrap rounded-[var(--radius-md)] bg-elevated text-ink-strong border border-line opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity z-50"
+              >
+                Silence All
+              </span>
+            </div>
+
             {hasUnsavedRecording && (
               <>
                 <Button variant="outline" size="sm" onClick={onDiscardRecording}>
-                  Discard
+                  <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>Discard</span>
                 </Button>
                 <Button variant="primary" size="sm" onClick={openSaveModal}>
                   <Save className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -874,25 +1085,58 @@ export function PlayPage({
               </>
             )}
 
-            <Button
-              variant={isRecording ? "danger" : "primary"}
-              size="sm"
-              onClick={onToggleRecording}
-            >
-              {isRecording ? (
-                <>
+            {/* Sustain Pedal Toggle (immediately left of Record, icon-only) */}
+            <div className="relative group">
+              <button
+                type="button"
+                aria-label={sustainDown ? "Sustain On (Space)" : "Sustain (Space)"}
+                aria-pressed={sustainDown}
+                onClick={onToggleSustain}
+                className={`w-9 h-9 flex items-center justify-center rounded-[var(--radius-lg)] border transition-colors cursor-pointer ${
+                  sustainDown
+                    ? "bg-accent text-accent-fg border-transparent"
+                    : "bg-surface text-ink-secondary border-line hover:bg-hover hover:text-ink-strong"
+                }`}
+              >
+                <AudioLines className="w-4 h-4" strokeWidth={1.75} />
+              </button>
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 text-[11px] font-medium whitespace-nowrap rounded-[var(--radius-md)] bg-elevated text-ink-strong border border-line opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity z-50"
+              >
+                {sustainDown ? "Sustain On (Space)" : "Sustain (Space)"}
+              </span>
+            </div>
+
+            {/* Record Button */}
+            <div className="relative group">
+              <button
+                type="button"
+                aria-label={
+                  isRecording
+                    ? `Stop recording (${formatTimer(recordingElapsedMs)})`
+                    : "Record"
+                }
+                onClick={onToggleRecording}
+                className={`w-9 h-9 flex items-center justify-center rounded-[var(--radius-lg)] border transition-colors cursor-pointer ${
+                  isRecording
+                    ? "bg-danger-bg border-danger-border text-danger-text hover:bg-danger-hover"
+                    : "bg-accent text-accent-fg border-transparent hover:bg-accent-hover"
+                }`}
+              >
+                {isRecording ? (
                   <Square className="w-3.5 h-3.5 fill-current" strokeWidth={1.75} />
-                  <span className="font-mono tabular-nums">
-                    Stop {formatTimer(recordingElapsedMs)}
-                  </span>
-                </>
-              ) : (
-                <>
+                ) : (
                   <Circle className="w-3.5 h-3.5 fill-current" strokeWidth={1.75} />
-                  <span>Record</span>
-                </>
-              )}
-            </Button>
+                )}
+              </button>
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 text-[11px] font-medium font-mono tabular-nums whitespace-nowrap rounded-[var(--radius-md)] bg-elevated text-ink-strong border border-line opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity z-50"
+              >
+                {isRecording ? `Stop ${formatTimer(recordingElapsedMs)}` : "Record"}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -959,11 +1203,11 @@ export function PlayPage({
         </form>
       </Modal>
 
-      {/* Save Sound Preset Modal */}
+      {/* Save Sound Style Modal */}
       <Modal
         open={presetModalOpen}
         onClose={() => setPresetModalOpen(false)}
-        title="Save Sound Preset"
+        title="Save Sound Style"
       >
         <form onSubmit={handleConfirmPresetSave} className="space-y-4">
           <div>
@@ -971,14 +1215,14 @@ export function PlayPage({
               htmlFor="preset-name"
               className="block text-xs font-medium text-ink-muted mb-1.5"
             >
-              Preset Name
+              Style Name
             </label>
             <input
               id="preset-name"
               type="text"
               value={presetName}
               onChange={(e) => setPresetName(e.target.value)}
-              placeholder="e.g. Soft Felt Study"
+              placeholder="e.g. Warm Study Hall"
               autoFocus
               className="w-full h-10 px-3 text-sm bg-subtle border border-line rounded-[var(--radius-lg)] text-ink placeholder:text-ink-faint focus:outline-none focus:border-line-focus"
             />
@@ -993,7 +1237,7 @@ export function PlayPage({
               Cancel
             </Button>
             <Button type="submit" variant="primary">
-              Save Preset
+              Save Style
             </Button>
           </div>
         </form>
