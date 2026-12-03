@@ -11,13 +11,13 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "bg-accent text-accent-fg border border-transparent hover:bg-accent-hover",
+    "bg-accent text-accent-fg hover:bg-accent-hover",
   secondary:
-    "bg-surface text-ink-strong border border-line hover:bg-hover hover:border-line-strong",
+    "bg-surface text-ink-strong ring-1 ring-inset ring-line hover:bg-hover hover:ring-line-strong",
   outline:
-    "bg-transparent text-ink-secondary border border-line hover:bg-hover hover:text-ink-strong",
+    "bg-transparent text-ink-secondary ring-1 ring-inset ring-line hover:bg-hover hover:text-ink-strong",
   danger:
-    "bg-danger-soft text-danger-text border border-danger-border hover:bg-danger-hover",
+    "bg-danger-soft text-danger-text ring-1 ring-inset ring-danger-border hover:bg-danger-hover",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -39,7 +39,7 @@ export function Button({
     <button
       type={type}
       disabled={disabled}
-      className={`appearance-none bg-clip-padding inline-flex items-center justify-center gap-2 font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus disabled:opacity-45 disabled:pointer-events-none ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`appearance-none inline-flex items-center justify-center gap-2 font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus disabled:opacity-45 disabled:pointer-events-none ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...props}
     >
       {children}

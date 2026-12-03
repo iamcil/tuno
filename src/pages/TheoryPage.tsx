@@ -168,14 +168,14 @@ export function TheoryPage({
         sidebarCollapsed={sidebarCollapsed}
         onExpandSidebar={onExpandSidebar}
         actions={
-          <div className="flex items-center p-1 bg-subtle border border-line rounded-[var(--radius-lg)]">
+          <div className="flex items-center p-1 bg-subtle ring-1 ring-inset ring-line rounded-[var(--radius-md)]">
             <button
               type="button"
               onClick={() => setTab("chords")}
               className={`px-3.5 py-1.5 text-xs rounded-[var(--radius-md)] transition-colors cursor-pointer ${
                 tab === "chords"
-                  ? "bg-elevated text-ink-strong font-medium border border-line"
-                  : "text-ink-muted hover:text-ink-strong border border-transparent"
+                  ? "bg-elevated text-ink-strong font-medium ring-1 ring-inset ring-line"
+                  : "text-ink-muted hover:text-ink-strong"
               }`}
             >
               Chords
@@ -185,8 +185,8 @@ export function TheoryPage({
               onClick={() => setTab("scales")}
               className={`px-3.5 py-1.5 text-xs rounded-[var(--radius-md)] transition-colors cursor-pointer ${
                 tab === "scales"
-                  ? "bg-elevated text-ink-strong font-medium border border-line"
-                  : "text-ink-muted hover:text-ink-strong border border-transparent"
+                  ? "bg-elevated text-ink-strong font-medium ring-1 ring-inset ring-line"
+                  : "text-ink-muted hover:text-ink-strong"
               }`}
             >
               Scales
@@ -206,10 +206,10 @@ export function TheoryPage({
                 key={note}
                 type="button"
                 onClick={() => setRootPc(pc)}
-                className={`h-9 text-xs font-mono rounded-[var(--radius-md)] border transition-colors cursor-pointer ${
+                className={`h-9 text-xs font-mono rounded-[var(--radius-md)] transition-colors cursor-pointer ${
                   active
-                    ? "bg-accent text-accent-fg border-transparent font-semibold"
-                    : "bg-surface text-ink-secondary border-line hover:bg-hover hover:text-ink-strong"
+                    ? "bg-accent text-accent-fg font-semibold"
+                    : "bg-surface text-ink-secondary ring-1 ring-inset ring-line hover:bg-hover hover:text-ink-strong"
                 }`}
               >
                 {note}
@@ -299,10 +299,10 @@ export function TheoryPage({
                   key={chord.id}
                   type="button"
                   onClick={() => setSelectedChordId(chord.id)}
-                  className={`p-4 text-left rounded-[var(--radius-md)] border transition-colors cursor-pointer ${
+                  className={`p-4 text-left rounded-[var(--radius-md)] transition-colors cursor-pointer ${
                     active
-                      ? "bg-hover-strong border-line-strong"
-                      : "bg-surface border-line hover:bg-hover"
+                      ? "bg-hover-strong ring-1 ring-inset ring-line-strong"
+                      : "bg-surface ring-1 ring-inset ring-line hover:bg-hover"
                   }`}
                 >
                   <div className="flex items-baseline justify-between gap-2">
@@ -328,10 +328,10 @@ export function TheoryPage({
                   key={scale.id}
                   type="button"
                   onClick={() => setSelectedScaleId(scale.id)}
-                  className={`p-4 text-left rounded-[var(--radius-md)] border transition-colors cursor-pointer ${
+                  className={`p-4 text-left rounded-[var(--radius-md)] transition-colors cursor-pointer ${
                     active
-                      ? "bg-hover-strong border-line-strong"
-                      : "bg-surface border-line hover:bg-hover"
+                      ? "bg-hover-strong ring-1 ring-inset ring-line-strong"
+                      : "bg-surface ring-1 ring-inset ring-line hover:bg-hover"
                   }`}
                 >
                   <div className="flex items-baseline justify-between gap-2">

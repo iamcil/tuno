@@ -1219,7 +1219,7 @@ export function StudioPage({
           </IconButton>
 
           {/* Tempo Stepper */}
-          <div className="flex items-center h-8 bg-subtle border border-line rounded-[var(--radius-md)] px-1 gap-1">
+          <div className="flex items-center h-8 bg-subtle ring-1 ring-inset ring-line rounded-[var(--radius-md)] px-1 gap-1">
             <button
               type="button"
               aria-label="Decrease tempo"
@@ -1250,7 +1250,7 @@ export function StudioPage({
             type="button"
             title="Switch time signature (4/4 or 3/4)"
             onClick={handleToggleTimeSignature}
-            className="h-8 px-2 bg-subtle border border-line rounded-[var(--radius-md)] text-xs font-mono tabular-nums font-medium text-ink-strong hover:bg-hover transition-colors cursor-pointer"
+            className="h-8 px-2 bg-subtle ring-1 ring-inset ring-line rounded-[var(--radius-md)] text-xs font-mono tabular-nums font-medium text-ink-strong hover:bg-hover transition-colors cursor-pointer"
           >
             {project.beatsPerBar}/4
           </button>
@@ -1270,7 +1270,7 @@ export function StudioPage({
             </Button>
 
             {project.loopEnabled && (
-              <div className="flex items-center h-8 bg-subtle border border-line rounded-[var(--radius-md)] px-1.5 gap-1 text-xs font-mono tabular-nums text-ink-strong">
+              <div className="flex items-center h-8 bg-subtle ring-1 ring-inset ring-line rounded-[var(--radius-md)] px-1.5 gap-1 text-xs font-mono tabular-nums text-ink-strong">
                 <button
                   type="button"
                   title="Move loop start earlier"
@@ -1354,7 +1354,7 @@ export function StudioPage({
             </IconButton>
           </div>
 
-          <div className="hidden sm:flex items-center h-8 bg-subtle border border-line rounded-[var(--radius-md)] px-1 gap-1">
+          <div className="hidden sm:flex items-center h-8 bg-subtle ring-1 ring-inset ring-line rounded-[var(--radius-md)] px-1 gap-1">
             <button
               type="button"
               aria-label="Remove 4 bars"
@@ -1564,10 +1564,10 @@ export function StudioPage({
                         aria-label={`Mute ${track.name}`}
                         aria-pressed={track.mute}
                         onClick={() => updateTrack(track.id, { mute: !track.mute })}
-                        className={`w-6 h-6 text-[10px] font-mono font-semibold rounded-[var(--radius-xs)] border transition-colors cursor-pointer ${
+                        className={`w-6 h-6 text-[10px] font-mono font-semibold rounded-[var(--radius-xs)] transition-colors cursor-pointer ${
                           track.mute
-                            ? "bg-accent text-accent-fg border-transparent"
-                            : "bg-surface text-ink-muted border-line hover:text-ink-strong"
+                            ? "bg-accent text-accent-fg"
+                            : "bg-surface text-ink-muted ring-1 ring-inset ring-line hover:text-ink-strong"
                         }`}
                       >
                         M
@@ -1577,10 +1577,10 @@ export function StudioPage({
                         aria-label={`Solo ${track.name}`}
                         aria-pressed={track.solo}
                         onClick={() => updateTrack(track.id, { solo: !track.solo })}
-                        className={`w-6 h-6 text-[10px] font-mono font-semibold rounded-[var(--radius-xs)] border transition-colors cursor-pointer ${
+                        className={`w-6 h-6 text-[10px] font-mono font-semibold rounded-[var(--radius-xs)] transition-colors cursor-pointer ${
                           track.solo
-                            ? "bg-accent text-accent-fg border-transparent"
-                            : "bg-surface text-ink-muted border-line hover:text-ink-strong"
+                            ? "bg-accent text-accent-fg"
+                            : "bg-surface text-ink-muted ring-1 ring-inset ring-line hover:text-ink-strong"
                         }`}
                       >
                         S
@@ -1788,14 +1788,14 @@ export function StudioPage({
 
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             {/* Draw / Erase Segmented Tool */}
-            <div className="flex items-center p-0.5 bg-subtle border border-line rounded-[var(--radius-md)]">
+            <div className="flex items-center p-0.5 bg-subtle ring-1 ring-inset ring-line rounded-[var(--radius-md)]">
               <button
                 type="button"
                 onClick={() => setTool("draw")}
                 className={`px-2 py-1 flex items-center gap-1 text-xs rounded-[var(--radius-sm)] transition-colors cursor-pointer whitespace-nowrap ${
                   tool === "draw"
-                    ? "bg-elevated text-ink-strong font-medium border border-line"
-                    : "text-ink-muted hover:text-ink-strong border border-transparent"
+                    ? "bg-elevated text-ink-strong font-medium ring-1 ring-inset ring-line"
+                    : "text-ink-muted hover:text-ink-strong"
                 }`}
               >
                 <Pencil className="w-3 h-3" strokeWidth={1.75} />
@@ -1806,8 +1806,8 @@ export function StudioPage({
                 onClick={() => setTool("erase")}
                 className={`px-2 py-1 flex items-center gap-1 text-xs rounded-[var(--radius-sm)] transition-colors cursor-pointer whitespace-nowrap ${
                   tool === "erase"
-                    ? "bg-elevated text-ink-strong font-medium border border-line"
-                    : "text-ink-muted hover:text-ink-strong border border-transparent"
+                    ? "bg-elevated text-ink-strong font-medium ring-1 ring-inset ring-line"
+                    : "text-ink-muted hover:text-ink-strong"
                 }`}
               >
                 <Eraser className="w-3 h-3" strokeWidth={1.75} />
@@ -1816,7 +1816,7 @@ export function StudioPage({
             </div>
 
             {/* Snap Grid Selector */}
-            <div className="flex items-center p-0.5 bg-subtle border border-line rounded-[var(--radius-md)]">
+            <div className="flex items-center p-0.5 bg-subtle ring-1 ring-inset ring-line rounded-[var(--radius-md)]">
               {SNAP_OPTIONS.map((opt) => (
                 <button
                   key={opt.label}
@@ -1824,8 +1824,8 @@ export function StudioPage({
                   onClick={() => setSnap(opt.value)}
                   className={`px-2 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] transition-colors cursor-pointer whitespace-nowrap ${
                     snap === opt.value
-                      ? "bg-elevated text-ink-strong font-medium border border-line"
-                      : "text-ink-muted hover:text-ink-strong border border-transparent"
+                      ? "bg-elevated text-ink-strong font-medium ring-1 ring-inset ring-line"
+                      : "text-ink-muted hover:text-ink-strong"
                   }`}
                 >
                   {opt.label}
@@ -1853,7 +1853,7 @@ export function StudioPage({
             </Button>
 
             {/* Horizontal Zoom & Follow Playhead */}
-            <div className="flex items-center p-0.5 bg-subtle border border-line rounded-[var(--radius-md)]">
+            <div className="flex items-center p-0.5 bg-subtle ring-1 ring-inset ring-line rounded-[var(--radius-md)]">
               <button
                 type="button"
                 aria-label="Zoom out piano roll"
@@ -1909,10 +1909,10 @@ export function StudioPage({
               type="button"
               onClick={() => setShowKeyboard((v) => !v)}
               aria-pressed={showKeyboard}
-              className={`h-7 px-2.5 flex items-center gap-1.5 text-xs font-medium rounded-[var(--radius-md)] border transition-colors cursor-pointer whitespace-nowrap ${
+              className={`h-7 px-2.5 flex items-center gap-1.5 text-xs font-medium rounded-[var(--radius-md)] transition-colors cursor-pointer whitespace-nowrap ${
                 showKeyboard
-                  ? "bg-accent text-accent-fg border-transparent"
-                  : "bg-surface text-ink-secondary border-line hover:bg-hover hover:text-ink-strong"
+                  ? "bg-accent text-accent-fg"
+                  : "bg-surface text-ink-secondary ring-1 ring-inset ring-line hover:bg-hover hover:text-ink-strong"
               }`}
             >
               <KeyboardIcon className="w-3.5 h-3.5" strokeWidth={1.75} />

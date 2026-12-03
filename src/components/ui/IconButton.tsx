@@ -12,13 +12,13 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<IconButtonVariant, string> = {
   outline:
-    "bg-transparent border border-line text-ink-secondary hover:bg-hover hover:text-ink-strong",
+    "bg-transparent ring-1 ring-inset ring-line text-ink-secondary hover:bg-hover hover:text-ink-strong",
   surface:
-    "bg-surface border border-line text-ink-secondary hover:bg-hover hover:border-line-strong hover:text-ink-strong",
+    "bg-surface ring-1 ring-inset ring-line text-ink-secondary hover:bg-hover hover:ring-line-strong hover:text-ink-strong",
   ghost:
-    "bg-transparent border border-transparent text-ink-muted hover:bg-hover hover:text-ink-strong",
+    "bg-transparent text-ink-muted hover:bg-hover hover:text-ink-strong",
   solid:
-    "bg-accent border border-transparent text-accent-fg hover:bg-accent-hover",
+    "bg-accent text-accent-fg hover:bg-accent-hover",
 };
 
 const SIZE_CLASSES: Record<IconButtonSize, string> = {
@@ -40,7 +40,7 @@ export function IconButton({
       type="button"
       aria-label={label}
       title={label}
-      className={`appearance-none bg-clip-padding inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus disabled:opacity-40 disabled:pointer-events-none ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`appearance-none inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus disabled:opacity-40 disabled:pointer-events-none ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...props}
     >
       {children}

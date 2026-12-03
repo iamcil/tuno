@@ -79,14 +79,14 @@ export function SettingsPage({
             </div>
           </div>
 
-          <div className="flex items-center p-1 bg-subtle border border-line rounded-[var(--radius-lg)] self-start">
+          <div className="flex items-center p-1 bg-subtle ring-1 ring-inset ring-line rounded-[var(--radius-md)] self-start">
             <button
               type="button"
               onClick={() => onChangeTheme("light")}
               className={`px-3 py-1.5 flex items-center gap-1.5 text-xs rounded-[var(--radius-md)] transition-colors cursor-pointer ${
                 theme === "light"
-                  ? "bg-elevated text-ink-strong font-medium border border-line"
-                  : "text-ink-muted hover:text-ink-strong border border-transparent"
+                  ? "bg-elevated text-ink-strong font-medium ring-1 ring-inset ring-line"
+                  : "text-ink-muted hover:text-ink-strong"
               }`}
             >
               <Sun className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -97,8 +97,8 @@ export function SettingsPage({
               onClick={() => onChangeTheme("dark")}
               className={`px-3 py-1.5 flex items-center gap-1.5 text-xs rounded-[var(--radius-md)] transition-colors cursor-pointer ${
                 theme === "dark"
-                  ? "bg-elevated text-ink-strong font-medium border border-line"
-                  : "text-ink-muted hover:text-ink-strong border border-transparent"
+                  ? "bg-elevated text-ink-strong font-medium ring-1 ring-inset ring-line"
+                  : "text-ink-muted hover:text-ink-strong"
               }`}
             >
               <Moon className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -330,7 +330,7 @@ export function SettingsPage({
             </div>
           </div>
 
-          <div className="flex items-center p-1 bg-subtle border border-line rounded-[var(--radius-lg)] self-start shrink-0">
+          <div className="flex items-center p-1 bg-subtle ring-1 ring-inset ring-line rounded-[var(--radius-md)] self-start shrink-0">
             {(
               [
                 { value: "daw", label: "DAW / Synth" },
@@ -343,8 +343,8 @@ export function SettingsPage({
                 onClick={() => onUpdateSettings({ keyboardMode: opt.value })}
                 className={`px-3 py-1.5 text-xs rounded-[var(--radius-md)] transition-colors cursor-pointer whitespace-nowrap ${
                   settings.keyboardMode === opt.value
-                    ? "bg-elevated text-ink-strong font-medium border border-line"
-                    : "text-ink-muted hover:text-ink-strong border border-transparent"
+                    ? "bg-elevated text-ink-strong font-medium ring-1 ring-inset ring-line"
+                    : "text-ink-muted hover:text-ink-strong"
                 }`}
               >
                 {opt.label}
@@ -360,7 +360,7 @@ export function SettingsPage({
               Choose how many octaves are visible on the keyboard at once (1–7).
             </div>
           </div>
-          <div className="flex items-center p-1 bg-subtle border border-line rounded-[var(--radius-lg)] self-start">
+          <div className="flex items-center p-1 bg-subtle ring-1 ring-inset ring-line rounded-[var(--radius-md)] self-start">
             {Array.from(
               { length: MAX_OCTAVE_COUNT - MIN_OCTAVE_COUNT + 1 },
               (_, idx) => MIN_OCTAVE_COUNT + idx
@@ -376,8 +376,8 @@ export function SettingsPage({
                 }
                 className={`px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-[var(--radius-md)] transition-colors cursor-pointer whitespace-nowrap ${
                   settings.octaveCount === count
-                    ? "bg-elevated text-ink-strong font-medium border border-line"
-                    : "text-ink-muted hover:text-ink-strong border border-transparent"
+                    ? "bg-elevated text-ink-strong font-medium ring-1 ring-inset ring-line"
+                    : "text-ink-muted hover:text-ink-strong"
                 }`}
               >
                 {count}
@@ -393,7 +393,7 @@ export function SettingsPage({
               Lowest C note of the visible {settings.octaveCount}-octave keyboard (C1–C8 range).
             </div>
           </div>
-          <div className="flex flex-wrap items-center p-1 bg-subtle border border-line rounded-[var(--radius-lg)] self-start">
+          <div className="flex flex-wrap items-center p-1 bg-subtle ring-1 ring-inset ring-line rounded-[var(--radius-md)] self-start">
             {Array.from(
               { length: Math.max(1, 8 - settings.octaveCount) },
               (_, idx) => idx + 1
@@ -408,8 +408,8 @@ export function SettingsPage({
                   }
                   className={`px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-md)] transition-colors cursor-pointer whitespace-nowrap ${
                     settings.startOctave === oct
-                      ? "bg-elevated text-ink-strong font-medium border border-line"
-                      : "text-ink-muted hover:text-ink-strong border border-transparent"
+                      ? "bg-elevated text-ink-strong font-medium ring-1 ring-inset ring-line"
+                      : "text-ink-muted hover:text-ink-strong"
                   }`}
                 >
                   C{oct}–C{oct + span}
@@ -426,7 +426,7 @@ export function SettingsPage({
               Choose whether piano keys display note names, QWERTY bindings, or both.
             </div>
           </div>
-          <div className="flex items-center p-1 bg-subtle border border-line rounded-[var(--radius-lg)] self-start">
+          <div className="flex items-center p-1 bg-subtle ring-1 ring-inset ring-line rounded-[var(--radius-md)] self-start">
             {(
               [
                 { value: "both", label: "Both" },
@@ -441,8 +441,8 @@ export function SettingsPage({
                 onClick={() => onUpdateSettings({ keyLabelMode: opt.value })}
                 className={`px-2.5 py-1.5 text-xs rounded-[var(--radius-md)] transition-colors cursor-pointer ${
                   settings.keyLabelMode === opt.value
-                    ? "bg-elevated text-ink-strong font-medium border border-line"
-                    : "text-ink-muted hover:text-ink-strong border border-transparent"
+                    ? "bg-elevated text-ink-strong font-medium ring-1 ring-inset ring-line"
+                    : "text-ink-muted hover:text-ink-strong"
                 }`}
               >
                 {opt.label}
