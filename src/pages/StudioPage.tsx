@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowRightToLine,
   Circle,
   Clock,
+  Copy,
   Download,
   Eraser,
   Keyboard as KeyboardIcon,
@@ -11,10 +13,14 @@ import {
   Pencil,
   Play,
   Plus,
+  Redo2,
   Repeat,
   RotateCcw,
   SkipBack,
   Trash2,
+  Undo2,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import type {
   AppSettings,
@@ -25,7 +31,7 @@ import type {
   StudioTrack,
   VoiceId,
 } from "../types/piano";
-import { VOICE_PRESETS } from "../lib/constants";
+import { VOICE_PRESETS, midiToNoteName } from "../lib/constants";
 import {
   createDefaultStudioProject,
   getStoredStudioProject,
@@ -67,6 +73,8 @@ const SNAP_OPTIONS: Array<{ value: SnapDivision; label: string }> = [
 ];
 
 const TIMELINE_PX_PER_BEAT = 48;
+const ROLL_ZOOM_LEVELS = [32, 44, 56, 76, 96] as const;
+const MAX_UNDO_HISTORY = 40;
 
 function formatBarBeatClock(beat: number, beatsPerBar: number): string {
   const safeBeat = Math.max(0, beat);
@@ -100,7 +108,15 @@ export function StudioPage({
   const [snap, setSnap] = useState<SnapDivision>(0.25);
   const [tool, setTool] = useState<"draw" | "erase">("draw");
   const [showKeyboard, setShowKeyboard] = useState(true);
+  const [rollPxPerBeat, setRollPxPerBeat] = useState<number>(56);
+  const [followPlayhead, setFollowPlayhead] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
+
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+  const undoStackRef = useRef<StudioProject[]>([]);
+  const redoStackRef = useRef<StudioProject[]>([]);
+  const recUndoPushedRef = useRef(false);
 
   const [liveActiveNotes, setLiveActiveNotes] = useState<Set<number>>(new Set());
   const [sustainedLiveNotes, setSustainedLiveNotes] = useState<Set<number>>(
@@ -137,6 +153,43 @@ export function StudioPage({
   >(new Map());
 
   const timelineScrollRef = useRef<HTMLDivElement>(null);
+  const trackListScrollRef = useRef<HTMLDivElement>(null);
+  const lanesScrollRef = useRef<HTMLDivElement>(null);
+  const syncingTrackScrollRef = useRef(false);
+
+  const syncHistoryFlags = useCallback(() => {
+    setCanUndo(undoStackRef.current.length > 0);
+    setCanRedo(redoStackRef.current.length > 0);
+  }, []);
+
+  const pushUndoSnapshot = useCallback(() => {
+    const snapProj = projectRef.current;
+    const next = [...undoStackRef.current, snapProj];
+    if (next.length > MAX_UNDO_HISTORY) {
+      next.shift();
+    }
+    undoStackRef.current = next;
+    redoStackRef.current = [];
+    syncHistoryFlags();
+  }, [syncHistoryFlags]);
+
+  const handleUndo = useCallback(() => {
+    if (undoStackRef.current.length === 0) return;
+    const prevSnapshot = undoStackRef.current[undoStackRef.current.length - 1];
+    undoStackRef.current = undoStackRef.current.slice(0, -1);
+    redoStackRef.current = [...redoStackRef.current, projectRef.current];
+    setProject(prevSnapshot);
+    syncHistoryFlags();
+  }, [syncHistoryFlags]);
+
+  const handleRedo = useCallback(() => {
+    if (redoStackRef.current.length === 0) return;
+    const nextSnapshot = redoStackRef.current[redoStackRef.current.length - 1];
+    redoStackRef.current = redoStackRef.current.slice(0, -1);
+    undoStackRef.current = [...undoStackRef.current, projectRef.current];
+    setProject(nextSnapshot);
+    syncHistoryFlags();
+  }, [syncHistoryFlags]);
 
   // Persist project
   useEffect(() => {
@@ -188,6 +241,11 @@ export function StudioPage({
     heldNotesRef.current.clear();
     setLiveRecNotes([]);
 
+    if (!recUndoPushedRef.current) {
+      pushUndoSnapshot();
+      recUndoPushedRef.current = true;
+    }
+
     setProject((prev) => ({
       ...prev,
       updatedAt: new Date().toISOString(),
@@ -205,13 +263,14 @@ export function StudioPage({
         return { ...track, notes: [...track.notes, ...matching] };
       }),
     }));
-  }, []);
+  }, [pushUndoSnapshot]);
 
   const stopTransport = useCallback(
     (resetToStart = false) => {
       if (isRecordingRef.current) {
         commitHeldNotesAtBeat(playheadBeatRef.current);
       }
+      recUndoPushedRef.current = false;
       setIsPlaying(false);
       setIsRecording(false);
       isPlayingRef.current = false;
@@ -253,6 +312,7 @@ export function StudioPage({
     lastAudioTimeRef.current = ctx.currentTime;
     scheduledCursorRef.current = playheadBeatRef.current - 0.0001;
     lastClickBeatRef.current = -1;
+    recUndoPushedRef.current = false;
 
     setIsPlaying(true);
     setIsRecording(recordMode);
@@ -513,6 +573,10 @@ export function StudioPage({
       const durationBeats = Math.max(0.125, endBeat - held.startBeat);
 
       setLiveRecNotes((prev) => prev.filter((n) => n.id !== held.id));
+      if (!recUndoPushedRef.current) {
+        pushUndoSnapshot();
+        recUndoPushedRef.current = true;
+      }
       setProject((prev) => ({
         ...prev,
         updatedAt: new Date().toISOString(),
@@ -535,7 +599,7 @@ export function StudioPage({
         ),
       }));
     }
-  }, []);
+  }, [pushUndoSnapshot]);
 
   const handleStudioNoteOff = useCallback(
     (midi: number) => {
@@ -608,10 +672,92 @@ export function StudioPage({
     handleStudioPanicStop,
   ]);
 
-  // Delete selected note with Delete / Backspace
+  const duplicateSelectedNote = useCallback(() => {
+    if (!selectedNoteId) return;
+    const track = projectRef.current.tracks.find(
+      (t) => t.id === selectedTrackIdRef.current
+    );
+    const note = track?.notes.find((n) => n.id === selectedNoteId);
+    if (!track || !note) return;
+
+    const totalBeatsLimit =
+      projectRef.current.totalBars * projectRef.current.beatsPerBar;
+    const candidateStart = note.startBeat + Math.max(0.25, note.durationBeats);
+    const nextStart =
+      candidateStart < totalBeatsLimit
+        ? candidateStart
+        : Math.min(totalBeatsLimit - 0.125, note.startBeat + 0.25);
+    const nextDur = Math.min(note.durationBeats, totalBeatsLimit - nextStart);
+    if (nextDur <= 0) return;
+
+    pushUndoSnapshot();
+    const newId = `note_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const copy: StudioNote = {
+      ...note,
+      id: newId,
+      startBeat: nextStart,
+      durationBeats: Math.max(0.125, nextDur),
+    };
+    setProject((prev) => ({
+      ...prev,
+      updatedAt: new Date().toISOString(),
+      tracks: prev.tracks.map((t) =>
+        t.id === track.id ? { ...t, notes: [...t.notes, copy] } : t
+      ),
+    }));
+    setSelectedNoteId(newId);
+  }, [pushUndoSnapshot, selectedNoteId]);
+
+  const nudgeSelectedNotePitch = useCallback(
+    (semitones: number) => {
+      if (!selectedNoteId) return;
+      const track = projectRef.current.tracks.find(
+        (t) => t.id === selectedTrackIdRef.current
+      );
+      const note = track?.notes.find((n) => n.id === selectedNoteId);
+      if (!track || !note) return;
+
+      const nextMidi = Math.max(
+        PIANO_ROLL_MIN_MIDI,
+        Math.min(PIANO_ROLL_MAX_MIDI, note.midi + semitones)
+      );
+      if (nextMidi === note.midi) return;
+
+      pushUndoSnapshot();
+      setProject((prev) => ({
+        ...prev,
+        updatedAt: new Date().toISOString(),
+        tracks: prev.tracks.map((t) =>
+          t.id === track.id
+            ? {
+                ...t,
+                notes: t.notes.map((n) =>
+                  n.id === note.id ? { ...n, midi: nextMidi } : n
+                ),
+              }
+            : t
+        ),
+      }));
+
+      const gain = getEffectiveTrackGain(track, projectRef.current.tracks) || track.volume;
+      pianoEngine.triggerLiveTrackNote(
+        track.id,
+        `nudge:${nextMidi}`,
+        nextMidi,
+        note.velocity,
+        track.voice,
+        gain
+      );
+      window.setTimeout(() => {
+        pianoEngine.releaseLiveTrackNote(`nudge:${nextMidi}`);
+      }, 160);
+    },
+    [getEffectiveTrackGain, pushUndoSnapshot, selectedNoteId]
+  );
+
+  // Studio keyboard shortcuts: Undo/Redo, Duplicate, Delete, Pitch Nudge
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!selectedNoteId) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -622,8 +768,47 @@ export function StudioPage({
       ) {
         return;
       }
+      if (document.querySelector('[role="dialog"]')) return;
+
+      // Ctrl/Cmd + Z / Shift+Z / Y => Undo / Redo
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          handleRedo();
+        } else {
+          handleUndo();
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
+
+      if (!selectedNoteId) return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        duplicateSelectedNote();
+        return;
+      }
+
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        nudgeSelectedNotePitch(e.shiftKey ? 12 : 1);
+        return;
+      }
+
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        nudgeSelectedNotePitch(e.shiftKey ? -12 : -1);
+        return;
+      }
+
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
+        pushUndoSnapshot();
         setProject((prev) => ({
           ...prev,
           updatedAt: new Date().toISOString(),
@@ -638,10 +823,22 @@ export function StudioPage({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedNoteId]);
+  }, [
+    duplicateSelectedNote,
+    handleRedo,
+    handleUndo,
+    nudgeSelectedNotePitch,
+    pushUndoSnapshot,
+    selectedNoteId,
+  ]);
 
   // Track CRUD helpers
-  const updateTrack = (trackId: string, patch: Partial<StudioTrack>) => {
+  const updateTrack = (
+    trackId: string,
+    patch: Partial<StudioTrack>,
+    recordUndo = false
+  ) => {
+    if (recordUndo) pushUndoSnapshot();
     setProject((prev) => ({
       ...prev,
       updatedAt: new Date().toISOString(),
@@ -650,6 +847,7 @@ export function StudioPage({
   };
 
   const addTrack = () => {
+    pushUndoSnapshot();
     const nextIdx = project.tracks.length + 1;
     const voicesCycle: VoiceId[] = [
       "grand",
@@ -663,10 +861,13 @@ export function StudioPage({
       "brass_horn",
       "synth_pad",
     ];
+    const nextVoice = voicesCycle[(nextIdx - 1) % voicesCycle.length];
+    const voiceLabel =
+      VOICE_PRESETS.find((v) => v.id === nextVoice)?.name ?? "Instrument";
     const newTrack: StudioTrack = {
       id: `track_${Date.now()}`,
-      name: `Piano ${nextIdx}`,
-      voice: voicesCycle[(nextIdx - 1) % voicesCycle.length],
+      name: `${voiceLabel} ${nextIdx}`,
+      voice: nextVoice,
       volume: 0.8,
       mute: false,
       solo: false,
@@ -681,8 +882,36 @@ export function StudioPage({
     setSelectedNoteId(null);
   };
 
+  const duplicateTrack = (track: StudioTrack) => {
+    pushUndoSnapshot();
+    const now = Date.now();
+    const clonedTrack: StudioTrack = {
+      ...track,
+      id: `track_${now}`,
+      name: `${track.name} Copy`,
+      solo: false,
+      notes: track.notes.map((n, idx) => ({
+        ...n,
+        id: `note_${now}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
+      })),
+    };
+    setProject((prev) => {
+      const idx = prev.tracks.findIndex((t) => t.id === track.id);
+      const nextTracks = [...prev.tracks];
+      nextTracks.splice(idx >= 0 ? idx + 1 : nextTracks.length, 0, clonedTrack);
+      return {
+        ...prev,
+        updatedAt: new Date().toISOString(),
+        tracks: nextTracks,
+      };
+    });
+    setSelectedTrackId(clonedTrack.id);
+    setSelectedNoteId(null);
+  };
+
   const deleteTrack = (trackId: string) => {
     if (project.tracks.length <= 1) return;
+    pushUndoSnapshot();
     setProject((prev) => ({
       ...prev,
       updatedAt: new Date().toISOString(),
@@ -740,29 +969,67 @@ export function StudioPage({
   }, []);
 
   const quantizeSelectedTrack = () => {
-    if (!selectedTrack) return;
+    if (!selectedTrack || selectedTrack.notes.length === 0) return;
     const grid = snap > 0 ? snap : 0.25;
-    const totalBeats = project.totalBars * project.beatsPerBar;
-    updateTrack(selectedTrack.id, {
-      notes: selectedTrack.notes.map((n) => {
-        const snappedStart = Math.min(
-          Math.max(0, Math.round(n.startBeat / grid) * grid),
-          totalBeats - grid
-        );
-        const snappedDur = Math.max(grid, Math.round(n.durationBeats / grid) * grid);
-        return {
+    const totalBeatsLimit = project.totalBars * project.beatsPerBar;
+    updateTrack(
+      selectedTrack.id,
+      {
+        notes: selectedTrack.notes.map((n) => {
+          const snappedStart = Math.min(
+            Math.max(0, Math.round(n.startBeat / grid) * grid),
+            totalBeatsLimit - grid
+          );
+          const snappedDur = Math.max(
+            grid,
+            Math.round(n.durationBeats / grid) * grid
+          );
+          return {
+            ...n,
+            startBeat: snappedStart,
+            durationBeats: Math.min(snappedDur, totalBeatsLimit - snappedStart),
+          };
+        }),
+      },
+      true
+    );
+  };
+
+  const transposeSelectedTrack = (semitones: number) => {
+    if (!selectedTrack || selectedTrack.notes.length === 0) return;
+    updateTrack(
+      selectedTrack.id,
+      {
+        notes: selectedTrack.notes.map((n) => ({
           ...n,
-          startBeat: snappedStart,
-          durationBeats: Math.min(snappedDur, totalBeats - snappedStart),
-        };
-      }),
-    });
+          midi: Math.max(
+            PIANO_ROLL_MIN_MIDI,
+            Math.min(PIANO_ROLL_MAX_MIDI, n.midi + semitones)
+          ),
+        })),
+      },
+      true
+    );
   };
 
   const clearSelectedTrack = () => {
-    if (!selectedTrack) return;
-    updateTrack(selectedTrack.id, { notes: [] });
+    if (!selectedTrack || selectedTrack.notes.length === 0) return;
+    updateTrack(selectedTrack.id, { notes: [] }, true);
     setSelectedNoteId(null);
+  };
+
+  const handleToggleTimeSignature = () => {
+    pushUndoSnapshot();
+    const nextBeatsPerBar = project.beatsPerBar === 4 ? 3 : 4;
+    setProject((p) => ({
+      ...p,
+      beatsPerBar: nextBeatsPerBar,
+      updatedAt: new Date().toISOString(),
+    }));
+    const maxBeats = project.totalBars * nextBeatsPerBar;
+    if (playheadBeatRef.current > maxBeats) {
+      handleSeekBeat(0);
+    }
   };
 
   const handleSeekBeat = (beat: number) => {
@@ -808,10 +1075,28 @@ export function StudioPage({
 
   const handleResetProject = () => {
     stopTransport(true);
+    pushUndoSnapshot();
     const fresh = createDefaultStudioProject();
     setProject(fresh);
     setSelectedTrackId(fresh.tracks[0].id);
     setSelectedNoteId(null);
+  };
+
+  const handleSyncTrackScroll = (source: "list" | "lanes") => {
+    if (syncingTrackScrollRef.current) return;
+    const listEl = trackListScrollRef.current;
+    const lanesEl = lanesScrollRef.current;
+    if (!listEl || !lanesEl) return;
+
+    syncingTrackScrollRef.current = true;
+    if (source === "list") {
+      lanesEl.scrollTop = listEl.scrollTop;
+    } else {
+      listEl.scrollTop = lanesEl.scrollTop;
+    }
+    window.requestAnimationFrame(() => {
+      syncingTrackScrollRef.current = false;
+    });
   };
 
   const totalBeats = project.totalBars * project.beatsPerBar;
@@ -830,6 +1115,26 @@ export function StudioPage({
   const selectedVoiceMeta = VOICE_PRESETS.find(
     (v) => v.id === selectedTrack?.voice
   );
+
+  const selectedNote = useMemo(
+    () =>
+      selectedTrack?.notes.find((n) => n.id === selectedNoteId) ?? null,
+    [selectedTrack, selectedNoteId]
+  );
+
+  const playingTrackMidis = useMemo(() => {
+    const active = new Set<number>();
+    if (!isPlaying || !selectedTrack) return active;
+    for (const note of selectedTrack.notes) {
+      if (
+        playheadBeat >= note.startBeat &&
+        playheadBeat < note.startBeat + note.durationBeats
+      ) {
+        active.add(note.midi);
+      }
+    }
+    return active;
+  }, [isPlaying, selectedTrack, playheadBeat]);
 
   return (
     <div className="max-w-7xl mx-auto h-full flex flex-col gap-3 min-h-[580px]">
@@ -940,6 +1245,16 @@ export function StudioPage({
             </button>
           </div>
 
+          {/* Time Signature Toggle */}
+          <button
+            type="button"
+            title="Switch time signature (4/4 or 3/4)"
+            onClick={handleToggleTimeSignature}
+            className="h-8 px-2 bg-subtle border border-line rounded-[var(--radius-md)] text-xs font-mono tabular-nums font-medium text-ink-strong hover:bg-hover transition-colors cursor-pointer"
+          >
+            {project.beatsPerBar}/4
+          </button>
+
           {/* Loop Toggle + Bar Range */}
           <div className="flex items-center gap-1">
             <Button
@@ -1016,14 +1331,36 @@ export function StudioPage({
           </div>
         </div>
 
-        {/* Right: Snap, Bars, Export WAV */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Right: Undo/Redo, Bars, Reset, Export WAV */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1">
+            <IconButton
+              variant="outline"
+              size="sm"
+              label="Undo (Ctrl+Z)"
+              disabled={!canUndo}
+              onClick={handleUndo}
+            >
+              <Undo2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </IconButton>
+            <IconButton
+              variant="outline"
+              size="sm"
+              label="Redo (Ctrl+Shift+Z)"
+              disabled={!canRedo}
+              onClick={handleRedo}
+            >
+              <Redo2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </IconButton>
+          </div>
+
           <div className="hidden sm:flex items-center h-8 bg-subtle border border-line rounded-[var(--radius-md)] px-1 gap-1">
             <button
               type="button"
               aria-label="Remove 4 bars"
               disabled={project.totalBars <= 4}
-              onClick={() =>
+              onClick={() => {
+                pushUndoSnapshot();
                 setProject((p) => {
                   const nextTotal = Math.max(4, p.totalBars - 4);
                   return {
@@ -1032,8 +1369,8 @@ export function StudioPage({
                     loopEndBar: Math.min(nextTotal, p.loopEndBar),
                     loopStartBar: Math.min(nextTotal - 1, p.loopStartBar),
                   };
-                })
-              }
+                });
+              }}
               className="w-5 h-5 flex items-center justify-center text-ink-muted hover:text-ink-strong disabled:opacity-35 cursor-pointer"
             >
               <Minus className="w-3 h-3" strokeWidth={2} />
@@ -1045,12 +1382,13 @@ export function StudioPage({
               type="button"
               aria-label="Add 4 bars"
               disabled={project.totalBars >= 32}
-              onClick={() =>
+              onClick={() => {
+                pushUndoSnapshot();
                 setProject((p) => ({
                   ...p,
                   totalBars: Math.min(32, p.totalBars + 4),
-                }))
-              }
+                }));
+              }}
               className="w-5 h-5 flex items-center justify-center text-ink-muted hover:text-ink-strong disabled:opacity-35 cursor-pointer"
             >
               <Plus className="w-3 h-3" strokeWidth={2} />
@@ -1081,7 +1419,7 @@ export function StudioPage({
       {/* Multi-Track Arrangement Timeline */}
       <section className="bg-surface border border-line rounded-[var(--radius-xl)] overflow-hidden flex shrink-0">
         {/* Track Controls Column */}
-        <div className="w-56 sm:w-64 shrink-0 border-r border-line bg-sidebar flex flex-col">
+        <div className="w-60 sm:w-72 shrink-0 border-r border-line bg-sidebar flex flex-col">
           <div className="h-8 px-3 border-b border-line flex items-center justify-between">
             <span className="text-xs font-medium text-ink-muted">Tracks</span>
             <button
@@ -1094,7 +1432,11 @@ export function StudioPage({
             </button>
           </div>
 
-          <div className="max-h-56 overflow-y-auto divide-y divide-line-subtle">
+          <div
+            ref={trackListScrollRef}
+            onScroll={() => handleSyncTrackScroll("list")}
+            className="max-h-56 overflow-y-auto divide-y divide-line-subtle"
+          >
             {project.tracks.map((track) => {
               const selected = track.id === selectedTrack?.id;
               const isDimmed = anySolo ? !track.solo : track.mute;
@@ -1120,16 +1462,20 @@ export function StudioPage({
                           autoFocus
                           onChange={(e) => setEditingTrackName(e.target.value)}
                           onBlur={() => {
-                            updateTrack(track.id, {
-                              name: editingTrackName.trim() || track.name,
-                            });
+                            updateTrack(
+                              track.id,
+                              { name: editingTrackName.trim() || track.name },
+                              true
+                            );
                             setEditingTrackId(null);
                           }}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
-                              updateTrack(track.id, {
-                                name: editingTrackName.trim() || track.name,
-                              });
+                              updateTrack(
+                                track.id,
+                                { name: editingTrackName.trim() || track.name },
+                                true
+                              );
                               setEditingTrackId(null);
                             }
                           }}
@@ -1158,19 +1504,35 @@ export function StudioPage({
                       )}
                     </div>
 
-                    {project.tracks.length > 1 && (
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
-                        aria-label={`Remove ${track.name}`}
+                        aria-label={`Duplicate ${track.name}`}
+                        title="Duplicate track"
                         onClick={(e) => {
                           e.stopPropagation();
-                          deleteTrack(track.id);
+                          duplicateTrack(track);
                         }}
-                        className="text-ink-faint hover:text-danger-text transition-colors cursor-pointer shrink-0"
+                        className="text-ink-faint hover:text-ink-strong transition-colors cursor-pointer"
                       >
-                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
                       </button>
-                    )}
+
+                      {project.tracks.length > 1 && (
+                        <button
+                          type="button"
+                          aria-label={`Remove ${track.name}`}
+                          title="Delete track"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteTrack(track.id);
+                          }}
+                          className="text-ink-faint hover:text-danger-text transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div
@@ -1178,12 +1540,16 @@ export function StudioPage({
                     onClick={(e) => e.stopPropagation()}
                   >
                     <select
-                      aria-label={`${track.name} piano voice`}
+                      aria-label={`${track.name} instrument`}
                       value={track.voice}
                       onChange={(e) =>
-                        updateTrack(track.id, { voice: e.target.value as VoiceId })
+                        updateTrack(
+                          track.id,
+                          { voice: e.target.value as VoiceId },
+                          true
+                        )
                       }
-                      className="h-6 px-1.5 text-[11px] bg-surface border border-line rounded-[var(--radius-sm)] text-ink-secondary focus:outline-none focus:border-line-focus max-w-[6.4rem] cursor-pointer"
+                      className="h-6 px-1.5 text-[11px] bg-surface border border-line rounded-[var(--radius-sm)] text-ink-secondary focus:outline-none focus:border-line-focus max-w-[7.5rem] cursor-pointer"
                     >
                       {VOICE_PRESETS.map((v) => (
                         <option key={v.id} value={v.id}>
@@ -1287,7 +1653,11 @@ export function StudioPage({
             </div>
 
             {/* Track Arrangement Lanes */}
-            <div className="max-h-56 overflow-y-auto divide-y divide-line-subtle">
+            <div
+              ref={lanesScrollRef}
+              onScroll={() => handleSyncTrackScroll("lanes")}
+              className="max-h-56 overflow-y-auto divide-y divide-line-subtle"
+            >
               {project.tracks.map((track) => {
                 const selected = track.id === selectedTrack?.id;
                 const isDimmed = anySolo ? !track.solo : track.mute;
@@ -1482,6 +1852,59 @@ export function StudioPage({
               Clear
             </Button>
 
+            {/* Horizontal Zoom & Follow Playhead */}
+            <div className="flex items-center p-0.5 bg-subtle border border-line rounded-[var(--radius-md)]">
+              <button
+                type="button"
+                aria-label="Zoom out piano roll"
+                title="Zoom out piano roll"
+                disabled={rollPxPerBeat <= ROLL_ZOOM_LEVELS[0]}
+                onClick={() => {
+                  const idx = ROLL_ZOOM_LEVELS.indexOf(
+                    rollPxPerBeat as (typeof ROLL_ZOOM_LEVELS)[number]
+                  );
+                  if (idx > 0) setRollPxPerBeat(ROLL_ZOOM_LEVELS[idx - 1]);
+                }}
+                className="w-6 h-6 flex items-center justify-center text-ink-muted hover:text-ink-strong disabled:opacity-35 cursor-pointer"
+              >
+                <ZoomOut className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </button>
+              <button
+                type="button"
+                aria-label="Zoom in piano roll"
+                title="Zoom in piano roll"
+                disabled={
+                  rollPxPerBeat >= ROLL_ZOOM_LEVELS[ROLL_ZOOM_LEVELS.length - 1]
+                }
+                onClick={() => {
+                  const idx = ROLL_ZOOM_LEVELS.indexOf(
+                    rollPxPerBeat as (typeof ROLL_ZOOM_LEVELS)[number]
+                  );
+                  if (idx >= 0 && idx < ROLL_ZOOM_LEVELS.length - 1) {
+                    setRollPxPerBeat(ROLL_ZOOM_LEVELS[idx + 1]);
+                  }
+                }}
+                className="w-6 h-6 flex items-center justify-center text-ink-muted hover:text-ink-strong disabled:opacity-35 cursor-pointer"
+              >
+                <ZoomIn className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <IconButton
+              variant={followPlayhead ? "solid" : "outline"}
+              size="xs"
+              label={
+                followPlayhead
+                  ? "Following playhead during playback"
+                  : "Follow playhead during playback"
+              }
+              aria-pressed={followPlayhead}
+              onClick={() => setFollowPlayhead((v) => !v)}
+              className="w-7 h-7"
+            >
+              <ArrowRightToLine className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </IconButton>
+
             <button
               type="button"
               onClick={() => setShowKeyboard((v) => !v)}
@@ -1498,10 +1921,138 @@ export function StudioPage({
           </div>
         </div>
 
+        {/* Selected Note Inspector / Track Transpose Sub-Bar */}
+        <div className="px-4 h-8 border-b border-line bg-canvas flex items-center justify-between gap-3 text-[11px] shrink-0 overflow-x-auto">
+          {selectedNote ? (
+            <>
+              <div className="flex items-center gap-3 font-mono tabular-nums text-ink-secondary shrink-0">
+                <span className="font-semibold text-ink-strong">
+                  {midiToNoteName(selectedNote.midi)}
+                </span>
+                <span className="text-ink-subtle">
+                  Beat {(selectedNote.startBeat + 1).toFixed(2)}
+                </span>
+                <span className="text-ink-subtle">
+                  Len {selectedNote.durationBeats.toFixed(2)}b
+                </span>
+                <label className="flex items-center gap-2 text-ink-muted">
+                  <span>Vel</span>
+                  <input
+                    type="range"
+                    aria-label="Selected note velocity"
+                    min={20}
+                    max={100}
+                    value={Math.round(selectedNote.velocity * 100)}
+                    onPointerDown={pushUndoSnapshot}
+                    onChange={(e) =>
+                      updateNoteInSelected(selectedNote.id, {
+                        velocity: Number(e.target.value) / 100,
+                      })
+                    }
+                    className="w-20 accent-[var(--accent-bg)] cursor-pointer"
+                  />
+                  <span className="w-8 text-ink-strong">
+                    {Math.round(selectedNote.velocity * 100)}%
+                  </span>
+                </label>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={() => nudgeSelectedNotePitch(-1)}
+                  title="Move note down 1 semitone (ArrowDown)"
+                >
+                  −1
+                </Button>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={() => nudgeSelectedNotePitch(1)}
+                  title="Move note up 1 semitone (ArrowUp)"
+                >
+                  +1
+                </Button>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={duplicateSelectedNote}
+                  title="Duplicate selected note (Ctrl+D)"
+                >
+                  <Copy className="w-3 h-3" strokeWidth={1.75} />
+                  <span>Duplicate</span>
+                </Button>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={() => {
+                    pushUndoSnapshot();
+                    deleteNoteInSelected(selectedNote.id);
+                  }}
+                  title="Delete selected note (Del)"
+                >
+                  <Trash2 className="w-3 h-3" strokeWidth={1.75} />
+                  <span>Delete</span>
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              <span className="text-ink-subtle truncate">
+                Drag grid to draw notes · Right-click or double-click a note to erase · Click ruler to scrub
+              </span>
+              <div className="flex items-center gap-1 shrink-0">
+                <span className="text-ink-subtle mr-1">Transpose</span>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabled={!selectedTrack || selectedTrack.notes.length === 0}
+                  onClick={() => transposeSelectedTrack(-12)}
+                  title="Transpose track down 1 octave"
+                >
+                  −Oct
+                </Button>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabled={!selectedTrack || selectedTrack.notes.length === 0}
+                  onClick={() => transposeSelectedTrack(-1)}
+                  title="Transpose track down 1 semitone"
+                >
+                  −1
+                </Button>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabled={!selectedTrack || selectedTrack.notes.length === 0}
+                  onClick={() => transposeSelectedTrack(1)}
+                  title="Transpose track up 1 semitone"
+                >
+                  +1
+                </Button>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabled={!selectedTrack || selectedTrack.notes.length === 0}
+                  onClick={() => transposeSelectedTrack(12)}
+                  title="Transpose track up 1 octave"
+                >
+                  +Oct
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+
         {/* Interactive Piano Roll */}
         <PianoRoll
           notes={selectedTrack?.notes ?? []}
           liveNotes={liveRecNotes}
+          playingMidis={playingTrackMidis}
+          isPlaying={isPlaying}
+          followPlayhead={followPlayhead}
+          pxPerBeat={rollPxPerBeat}
           totalBars={project.totalBars}
           beatsPerBar={project.beatsPerBar}
           snap={snap}
@@ -1512,6 +2063,7 @@ export function StudioPage({
           loopEndBar={project.loopEndBar}
           selectedNoteId={selectedNoteId}
           onSelectNote={setSelectedNoteId}
+          onBeginInteraction={pushUndoSnapshot}
           onAddNote={addNoteToSelected}
           onUpdateNote={updateNoteInSelected}
           onDeleteNote={deleteNoteInSelected}
@@ -1543,6 +2095,7 @@ export function StudioPage({
               keys={keys}
               activeNotes={liveActiveNotes}
               sustainedNotes={sustainedLiveNotes}
+              highlightedNotes={playingTrackMidis}
               qwertyOctave={settings.qwertyOctave}
               keyboardMode={settings.keyboardMode}
               labelMode={settings.keyLabelMode}

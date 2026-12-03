@@ -19,6 +19,9 @@ interface PianoRollProps {
     startBeat: number;
     durationBeats: number;
   }>;
+  playingMidis?: Set<number>;
+  isPlaying?: boolean;
+  followPlayhead?: boolean;
   totalBars: number;
   beatsPerBar: number;
   snap: SnapDivision;
@@ -29,6 +32,7 @@ interface PianoRollProps {
   loopEndBar: number;
   selectedNoteId: string | null;
   onSelectNote: (id: string | null) => void;
+  onBeginInteraction?: () => void;
   onAddNote: (note: Omit<StudioNote, "id">) => string;
   onUpdateNote: (id: string, patch: Partial<StudioNote>) => void;
   onDeleteNote: (id: string) => void;
@@ -71,6 +75,9 @@ function snapFloor(beat: number, snap: SnapDivision): number {
 export function PianoRoll({
   notes,
   liveNotes = [],
+  playingMidis,
+  isPlaying = false,
+  followPlayhead = true,
   totalBars,
   beatsPerBar,
   snap,
@@ -81,6 +88,7 @@ export function PianoRoll({
   loopEndBar,
   selectedNoteId,
   onSelectNote,
+  onBeginInteraction,
   onAddNote,
   onUpdateNote,
   onDeleteNote,
@@ -92,7 +100,9 @@ export function PianoRoll({
 }: PianoRollProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const rulerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
+  const scrubbingRulerRef = useRef(false);
   const auditionMidiRef = useRef<number | null>(null);
   const [hoveredMidi, setHoveredMidi] = useState<number | null>(null);
 
@@ -109,11 +119,30 @@ export function PianoRoll({
     el.scrollTop = targetTop;
   }, []);
 
+  // Follow playhead horizontally during playback
+  useEffect(() => {
+    if (!isPlaying || !followPlayhead) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    const gutterWidth = 56;
+    const usableWidth = Math.max(120, el.clientWidth - gutterWidth);
+    const playheadX = playheadBeat * pxPerBeat;
+    const visibleStart = el.scrollLeft;
+    const visibleEnd = el.scrollLeft + usableWidth;
+
+    if (playheadX > visibleEnd - 48) {
+      el.scrollLeft = Math.max(0, playheadX - usableWidth * 0.2);
+    } else if (playheadX < visibleStart) {
+      el.scrollLeft = Math.max(0, playheadX - 32);
+    }
+  }, [isPlaying, followPlayhead, playheadBeat, pxPerBeat]);
+
   // Latest callbacks refs for global drag handlers
   const callbacksRef = useRef({
     onUpdateNote,
     onAuditionStart,
     onAuditionStop,
+    onSeekBeat,
     snap,
     totalBeats,
     pxPerBeat,
@@ -122,6 +151,7 @@ export function PianoRoll({
     onUpdateNote,
     onAuditionStart,
     onAuditionStop,
+    onSeekBeat,
     snap,
     totalBeats,
     pxPerBeat,
@@ -136,6 +166,16 @@ export function PianoRoll({
     };
 
     const handlePointerMove = (e: PointerEvent) => {
+      if (scrubbingRulerRef.current && rulerRef.current) {
+        const rect = rulerRef.current.getBoundingClientRect();
+        const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+        const { snap: curSnap, totalBeats: curTotal, pxPerBeat: curPx } =
+          callbacksRef.current;
+        const beat = snapFloor(x / curPx, curSnap || 0.25);
+        callbacksRef.current.onSeekBeat(Math.min(curTotal, beat));
+        return;
+      }
+
       const drag = dragRef.current;
       const grid = gridRef.current;
       if (!drag || !grid) return;
@@ -191,6 +231,7 @@ export function PianoRoll({
     };
 
     const handlePointerUp = () => {
+      scrubbingRulerRef.current = false;
       if (dragRef.current) {
         dragRef.current = null;
       }
@@ -220,6 +261,8 @@ export function PianoRoll({
       onSelectNote(null);
       return;
     }
+
+    onBeginInteraction?.();
 
     const rect = gridRef.current.getBoundingClientRect();
     const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
@@ -261,16 +304,19 @@ export function PianoRoll({
     e.stopPropagation();
     if (e.button === 2) {
       e.preventDefault();
+      onBeginInteraction?.();
       onDeleteNote(note.id);
       return;
     }
     if (e.button !== 0) return;
 
     if (tool === "erase") {
+      onBeginInteraction?.();
       onDeleteNote(note.id);
       return;
     }
 
+    onBeginInteraction?.();
     onSelectNote(note.id);
     auditionMidiRef.current = note.midi;
     onAuditionStart(note.midi);
@@ -297,6 +343,8 @@ export function PianoRoll({
   };
 
   const handleRulerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    scrubbingRulerRef.current = true;
     const rect = e.currentTarget.getBoundingClientRect();
     const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
     const beat = snapFloor(x / pxPerBeat, snap || 0.25);
@@ -323,10 +371,11 @@ export function PianoRoll({
           </div>
 
           <div
+            ref={rulerRef}
             onPointerDown={handleRulerPointerDown}
             className="relative h-full cursor-pointer"
             style={{ width: `${gridWidth}px` }}
-            title="Click to move playhead"
+            title="Click or drag to move playhead"
           >
             {loopEnabled && (
               <div
@@ -364,6 +413,7 @@ export function PianoRoll({
               const isBlack = BLACK_PITCH_CLASSES.has(pc);
               const isC = pc === 0;
               const isHovered = hoveredMidi === midi;
+              const isSounding = playingMidis?.has(midi) ?? false;
               return (
                 <button
                   key={midi}
@@ -386,15 +436,27 @@ export function PianoRoll({
                   className={`w-full px-1.5 flex items-center justify-between text-[10px] font-mono tabular-nums border-b cursor-pointer transition-colors ${
                     isC ? "border-line" : "border-line-subtle"
                   } ${
-                    isBlack
+                    isSounding
+                      ? isBlack
+                        ? "bg-[#525252] text-white font-semibold"
+                        : "bg-accent text-accent-fg font-semibold"
+                      : isBlack
                       ? "bg-[#171717] text-[#a3a3a3] hover:bg-[#262626]"
                       : isHovered
                       ? "bg-hover-strong text-ink-strong"
                       : "bg-surface text-ink-subtle hover:bg-hover"
                   }`}
                 >
-                  <span className={isC ? "font-semibold text-ink-strong" : ""}>
-                    {isC || isHovered ? midiToNoteName(midi) : ""}
+                  <span
+                    className={
+                      isSounding
+                        ? "font-semibold"
+                        : isC
+                        ? "font-semibold text-ink-strong"
+                        : ""
+                    }
+                  >
+                    {isC || isHovered || isSounding ? midiToNoteName(midi) : ""}
                   </span>
                   {isBlack && (
                     <span className="text-[9px] opacity-60">
@@ -432,6 +494,7 @@ export function PianoRoll({
               const pc = midi % 12;
               const isBlack = BLACK_PITCH_CLASSES.has(pc);
               const isC = pc === 0;
+              const isSounding = playingMidis?.has(midi) ?? false;
               return (
                 <div
                   key={midi}
@@ -441,7 +504,13 @@ export function PianoRoll({
                   }}
                   className={`absolute left-0 right-0 border-b pointer-events-none ${
                     isC ? "border-line" : "border-line-subtle"
-                  } ${isBlack ? "bg-subtle-soft" : "bg-canvas"}`}
+                  } ${
+                    isSounding
+                      ? "bg-accent/[0.06]"
+                      : isBlack
+                      ? "bg-subtle-soft"
+                      : "bg-canvas"
+                  }`}
                 />
               );
             })}
@@ -511,6 +580,11 @@ export function PianoRoll({
               const left = note.startBeat * pxPerBeat;
               const width = Math.max(8, note.durationBeats * pxPerBeat);
               const isSelected = selectedNoteId === note.id;
+              const isNotePlaying =
+                isPlaying &&
+                playheadBeat >= note.startBeat &&
+                playheadBeat < note.startBeat + note.durationBeats;
+              const velNorm = Math.max(0.15, Math.min(1, note.velocity));
 
               return (
                 <div
@@ -518,6 +592,7 @@ export function PianoRoll({
                   onPointerDown={(e) => handleNotePointerDown(e, note, false)}
                   onDoubleClick={(e) => {
                     e.stopPropagation();
+                    onBeginInteraction?.();
                     onDeleteNote(note.id);
                   }}
                   style={{
@@ -525,15 +600,27 @@ export function PianoRoll({
                     left: `${left}px`,
                     width: `${width}px`,
                     height: `${ROW_HEIGHT - 2}px`,
+                    opacity: isNotePlaying || isSelected ? 1 : 0.65 + velNorm * 0.35,
                   }}
                   className={`absolute z-10 rounded-[var(--radius-xs)] bg-accent text-accent-fg border flex items-center justify-between px-1 overflow-hidden transition-shadow ${
-                    tool === "erase" ? "cursor-pointer hover:opacity-75" : "cursor-grab active:cursor-grabbing"
+                    tool === "erase"
+                      ? "cursor-pointer hover:opacity-75"
+                      : "cursor-grab active:cursor-grabbing"
                   } ${
                     isSelected
                       ? "border-line-focus ring-2 ring-line-focus ring-offset-1 ring-offset-canvas"
+                      : isNotePlaying
+                      ? "border-accent-fg ring-1 ring-ink-strong"
                       : "border-accent-hover"
                   }`}
                 >
+                  {/* Velocity level indicator along bottom edge */}
+                  <span
+                    aria-hidden="true"
+                    style={{ width: `${Math.round(velNorm * 100)}%` }}
+                    className="absolute left-0 bottom-0 h-[2px] bg-accent-fg/65 pointer-events-none"
+                  />
+
                   {width >= 26 && (
                     <span className="text-[9px] font-mono leading-none truncate pointer-events-none">
                       {midiToNoteName(note.midi)}
