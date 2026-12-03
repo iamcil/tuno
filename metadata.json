@@ -1,0 +1,5 @@
+{
+  "name": "Virtual Piano",
+  "description": "A monochrome virtual piano studio with polyphonic Web Audio synthesis, tone shaping presets, live chord detection, chord & scale exploration, and performance recording.",
+  "requestFramePermissions": []
+}
