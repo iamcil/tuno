@@ -53,7 +53,7 @@ export function SelectDropdown<T extends string>({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={label}
-        className="w-full h-9 px-3 flex items-center justify-between gap-2.5 text-xs font-medium bg-surface border border-line rounded-[var(--radius-lg)] text-ink hover:bg-hover hover:border-line-strong transition-colors cursor-pointer whitespace-nowrap"
+        className="appearance-none bg-clip-padding w-full h-9 px-3 flex items-center justify-between gap-2.5 text-xs font-medium bg-surface border border-line rounded-[var(--radius-md)] text-ink hover:bg-hover hover:border-line-strong transition-colors cursor-pointer whitespace-nowrap"
       >
         <span className="truncate">{selected?.label}</span>
         <ChevronDown

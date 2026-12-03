@@ -431,7 +431,7 @@ export function PlayPage({
                   setKeyboardMenuOpen(false);
                   setMetronomeMenuOpen(false);
                 }}
-                className="h-9 px-3 min-w-[10.5rem] max-w-[14rem] flex items-center justify-between gap-2 text-xs font-medium bg-surface text-ink-strong border border-line rounded-[var(--radius-lg)] hover:bg-hover hover:border-line-strong transition-colors cursor-pointer"
+                className="appearance-none bg-clip-padding h-9 px-3 min-w-[10.5rem] max-w-[14rem] flex items-center justify-between gap-2 text-xs font-medium bg-surface text-ink-strong border border-line rounded-[var(--radius-md)] hover:bg-hover hover:border-line-strong transition-colors cursor-pointer"
               >
                 <span className="flex items-center gap-2 min-w-0">
                   <Piano
@@ -505,7 +505,7 @@ export function PlayPage({
                   setKeyboardMenuOpen(false);
                   setMetronomeMenuOpen(false);
                 }}
-                className="h-9 px-3 min-w-[9.5rem] max-w-[13rem] flex items-center justify-between gap-2 text-xs font-medium bg-surface text-ink-strong border border-line rounded-[var(--radius-lg)] hover:bg-hover hover:border-line-strong transition-colors cursor-pointer"
+                className="appearance-none bg-clip-padding h-9 px-3 min-w-[9.5rem] max-w-[13rem] flex items-center justify-between gap-2 text-xs font-medium bg-surface text-ink-strong border border-line rounded-[var(--radius-md)] hover:bg-hover hover:border-line-strong transition-colors cursor-pointer"
               >
                 <span className="flex items-center gap-2 min-w-0">
                   <Sparkles
@@ -609,7 +609,7 @@ export function PlayPage({
                   setMetronomeMenuOpen(false);
                 }}
                 aria-expanded={toneMenuOpen}
-                className={`w-9 h-9 flex items-center justify-center rounded-[var(--radius-lg)] border transition-colors cursor-pointer ${
+                className={`appearance-none bg-clip-padding w-9 h-9 flex items-center justify-center rounded-[var(--radius-md)] border transition-colors cursor-pointer ${
                   toneMenuOpen
                     ? "bg-accent text-accent-fg border-transparent"
                     : "bg-surface text-ink-secondary border-line hover:bg-hover hover:text-ink-strong"
@@ -740,7 +740,7 @@ export function PlayPage({
                   setMetronomeMenuOpen(false);
                 }}
                 aria-expanded={keyboardMenuOpen}
-                className={`w-9 h-9 flex items-center justify-center rounded-[var(--radius-lg)] border transition-colors cursor-pointer ${
+                className={`appearance-none bg-clip-padding w-9 h-9 flex items-center justify-center rounded-[var(--radius-md)] border transition-colors cursor-pointer ${
                   keyboardMenuOpen
                     ? "bg-accent text-accent-fg border-transparent"
                     : "bg-surface text-ink-secondary border-line hover:bg-hover hover:text-ink-strong"
@@ -944,7 +944,7 @@ export function PlayPage({
                   setKeyboardMenuOpen(false);
                 }}
                 aria-expanded={metronomeMenuOpen}
-                className={`w-9 h-9 flex items-center justify-center rounded-[var(--radius-lg)] border transition-colors cursor-pointer ${
+                className={`appearance-none bg-clip-padding w-9 h-9 flex items-center justify-center rounded-[var(--radius-md)] border transition-colors cursor-pointer ${
                   metronomeOn
                     ? "bg-accent text-accent-fg border-transparent"
                     : "bg-surface text-ink-secondary border-line hover:bg-hover hover:text-ink-strong"
@@ -1042,7 +1042,7 @@ export function PlayPage({
                   setMetronomeMenuOpen(false);
                   onEnterFocusMode();
                 }}
-                className="w-9 h-9 flex items-center justify-center rounded-[var(--radius-lg)] border bg-surface text-ink-secondary border-line hover:bg-hover hover:text-ink-strong transition-colors cursor-pointer"
+                className="appearance-none bg-clip-padding w-9 h-9 flex items-center justify-center rounded-[var(--radius-md)] border bg-surface text-ink-secondary border-line hover:bg-hover hover:text-ink-strong transition-colors cursor-pointer"
               >
                 <Maximize2 className="w-4 h-4" strokeWidth={1.75} />
               </button>
@@ -1060,7 +1060,7 @@ export function PlayPage({
                 type="button"
                 aria-label="Silence All Notes (Esc)"
                 onClick={onPanicStop}
-                className="w-9 h-9 flex items-center justify-center rounded-[var(--radius-lg)] border bg-surface text-ink-secondary border-line hover:bg-hover hover:text-ink-strong transition-colors cursor-pointer"
+                className="appearance-none bg-clip-padding w-9 h-9 flex items-center justify-center rounded-[var(--radius-md)] border bg-surface text-ink-secondary border-line hover:bg-hover hover:text-ink-strong transition-colors cursor-pointer"
               >
                 <VolumeX className="w-4 h-4" strokeWidth={1.75} />
               </button>
@@ -1092,7 +1092,7 @@ export function PlayPage({
                 aria-label={sustainDown ? "Sustain On (Space)" : "Sustain (Space)"}
                 aria-pressed={sustainDown}
                 onClick={onToggleSustain}
-                className={`w-9 h-9 flex items-center justify-center rounded-[var(--radius-lg)] border transition-colors cursor-pointer ${
+                className={`appearance-none bg-clip-padding w-9 h-9 flex items-center justify-center rounded-[var(--radius-md)] border transition-colors cursor-pointer ${
                   sustainDown
                     ? "bg-accent text-accent-fg border-transparent"
                     : "bg-surface text-ink-secondary border-line hover:bg-hover hover:text-ink-strong"
@@ -1118,7 +1118,7 @@ export function PlayPage({
                     : "Record"
                 }
                 onClick={onToggleRecording}
-                className={`w-9 h-9 flex items-center justify-center rounded-[var(--radius-lg)] border transition-colors cursor-pointer ${
+                className={`appearance-none bg-clip-padding w-9 h-9 flex items-center justify-center rounded-[var(--radius-md)] border transition-colors cursor-pointer ${
                   isRecording
                     ? "bg-danger-bg border-danger-border text-danger-text hover:bg-danger-hover"
                     : "bg-accent text-accent-fg border-transparent hover:bg-accent-hover"

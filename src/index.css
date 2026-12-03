@@ -210,6 +210,12 @@
   .font-display {
     font-family: var(--font-display);
   }
+
+  button {
+    appearance: none;
+    -webkit-appearance: none;
+    background-clip: padding-box;
+  }
 }
 
 /* Custom thin monochrome scrollbars */

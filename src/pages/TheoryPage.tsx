@@ -299,7 +299,7 @@ export function TheoryPage({
                   key={chord.id}
                   type="button"
                   onClick={() => setSelectedChordId(chord.id)}
-                  className={`p-4 text-left rounded-[var(--radius-xl)] border transition-colors cursor-pointer ${
+                  className={`p-4 text-left rounded-[var(--radius-md)] border transition-colors cursor-pointer ${
                     active
                       ? "bg-hover-strong border-line-strong"
                       : "bg-surface border-line hover:bg-hover"
@@ -328,7 +328,7 @@ export function TheoryPage({
                   key={scale.id}
                   type="button"
                   onClick={() => setSelectedScaleId(scale.id)}
-                  className={`p-4 text-left rounded-[var(--radius-xl)] border transition-colors cursor-pointer ${
+                  className={`p-4 text-left rounded-[var(--radius-md)] border transition-colors cursor-pointer ${
                     active
                       ? "bg-hover-strong border-line-strong"
                       : "bg-surface border-line hover:bg-hover"

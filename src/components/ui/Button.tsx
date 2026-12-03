@@ -21,14 +21,15 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  xs: "px-2.5 py-1.5 text-xs rounded-[var(--radius-md)]",
-  sm: "px-3.5 py-2 text-xs rounded-[var(--radius-lg)]",
-  md: "px-4 py-2.5 text-sm rounded-[var(--radius-lg)]",
+  xs: "h-7 px-2.5 text-xs rounded-[var(--radius-md)]",
+  sm: "h-8 px-3.5 text-xs rounded-[var(--radius-md)]",
+  md: "h-9 px-4 text-sm rounded-[var(--radius-md)]",
 };
 
 export function Button({
   variant = "primary",
   size = "sm",
+  type = "button",
   className = "",
   disabled,
   children,
@@ -36,8 +37,9 @@ export function Button({
 }: ButtonProps) {
   return (
     <button
+      type={type}
       disabled={disabled}
-      className={`inline-flex items-center justify-center gap-2 font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus disabled:opacity-45 disabled:pointer-events-none ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`appearance-none bg-clip-padding inline-flex items-center justify-center gap-2 font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus disabled:opacity-45 disabled:pointer-events-none ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...props}
     >
       {children}
