@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
-import type { KeyLabelMode, PianoKeyInfo } from "../../types/piano";
-import { OFFSET_TO_KEY_LABEL } from "../../lib/constants";
+import type { KeyLabelMode, KeyboardMode, PianoKeyInfo } from "../../types/piano";
+import { getKeyLabelForMidi } from "../../lib/constants";
 
 interface PianoKeyboardProps {
   keys: PianoKeyInfo[];
@@ -9,6 +9,7 @@ interface PianoKeyboardProps {
   highlightedNotes?: Set<number>;
   targetNotes?: Set<number>;
   qwertyOctave: number;
+  keyboardMode?: KeyboardMode;
   labelMode: KeyLabelMode;
   onNoteOn: (midi: number) => void;
   onNoteOff: (midi: number) => void;
@@ -30,6 +31,7 @@ export function PianoKeyboard({
   highlightedNotes,
   targetNotes,
   qwertyOctave,
+  keyboardMode = "daw",
   labelMode,
   onNoteOn,
   onNoteOff,
@@ -65,19 +67,8 @@ export function PianoKeyboard({
     return map;
   }, [whiteKeys]);
 
-  const qwertyBaseMidi = (qwertyOctave + 1) * 12;
-
-  const getKeyBindingLabel = (midi: number): string | undefined => {
-    const offset = midi - qwertyBaseMidi;
-    const direct = OFFSET_TO_KEY_LABEL[offset];
-    if (direct) return direct;
-    // Shift + upper octave keys cover offsets 37..48 on the 4-octave keyboard
-    if (offset >= 37 && offset <= 48) {
-      const shiftedBase = OFFSET_TO_KEY_LABEL[offset - 12];
-      if (shiftedBase) return `⇧${shiftedBase}`;
-    }
-    return undefined;
-  };
+  const getKeyBindingLabel = (midi: number): string | undefined =>
+    getKeyLabelForMidi(midi, qwertyOctave, keyboardMode);
 
   const handlePointerDown = (midi: number, e: React.PointerEvent) => {
     e.preventDefault();
@@ -161,7 +152,7 @@ export function PianoKeyboard({
                   <div className="h-[20px] flex items-center justify-center">
                     {keyLabel && (
                       <kbd
-                        className={`min-w-[20px] h-[18px] px-1 inline-flex items-center justify-center text-[9px] font-mono leading-none rounded-[var(--radius-xs)] border ${
+                        className={`min-w-[16px] h-[18px] px-1 inline-flex items-center justify-center text-[9px] font-mono leading-none rounded-[var(--radius-xs)] border ${
                           isActive
                             ? "border-white/30 bg-white/15 text-white"
                             : "border-[#d4d4d4] bg-[#fafafa] text-[#525252]"
@@ -253,7 +244,7 @@ export function PianoKeyboard({
                 <div className="h-[18px] flex items-center justify-center">
                   {keyLabel && (
                     <kbd
-                      className={`min-w-[16px] h-[16px] px-0.5 inline-flex items-center justify-center text-[8px] font-mono leading-none rounded-[var(--radius-xs)] border ${
+                      className={`min-w-[14px] h-[16px] px-0.5 inline-flex items-center justify-center text-[8px] font-mono leading-none rounded-[var(--radius-xs)] border ${
                         isActive
                           ? "border-current/30 opacity-95"
                           : "border-white/15 bg-white/5 text-[#d4d4d4]"

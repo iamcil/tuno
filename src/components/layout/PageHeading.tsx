@@ -4,9 +4,9 @@ import { IconButton } from "../ui/IconButton";
 
 interface PageHeadingProps {
   title: string;
-  subtitle: string;
-  sidebarCollapsed: boolean;
-  onExpandSidebar: () => void;
+  subtitle?: string;
+  sidebarCollapsed?: boolean;
+  onExpandSidebar?: () => void;
   actions?: ReactNode;
 }
 
@@ -18,24 +18,26 @@ export function PageHeading({
   actions,
 }: PageHeadingProps) {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-      <div className="flex items-start gap-3 min-w-0">
-        {sidebarCollapsed && (
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex items-center gap-3 min-w-0">
+        {sidebarCollapsed && onExpandSidebar && (
           <IconButton
             variant="surface"
             size="md"
             label="Show sidebar (Ctrl+B)"
             onClick={onExpandSidebar}
-            className="hidden md:inline-flex mt-0.5 shrink-0"
+            className="hidden md:inline-flex shrink-0"
           >
             <PanelLeftOpen className="w-4 h-4" strokeWidth={1.75} />
           </IconButton>
         )}
         <div className="min-w-0">
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink-strong">
+          <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-ink-strong">
             {title}
           </h1>
-          <p className="mt-1 text-sm text-ink-subtle">{subtitle}</p>
+          {subtitle && (
+            <p className="mt-1 text-xs text-ink-subtle">{subtitle}</p>
+          )}
         </div>
       </div>
 

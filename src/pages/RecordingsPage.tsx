@@ -7,7 +7,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import type { KeyLabelMode, PianoKeyInfo, Recording } from "../types/piano";
+import type { KeyLabelMode, KeyboardMode, PianoKeyInfo, Recording } from "../types/piano";
 import { VOICE_PRESETS } from "../lib/constants";
 import { pianoEngine } from "../audio/pianoEngine";
 import { PageHeading } from "../components/layout/PageHeading";
@@ -27,6 +27,7 @@ interface RecordingsPageProps {
   globalActiveNotes: Set<number>;
   sustainedNotes: Set<number>;
   qwertyOctave: number;
+  keyboardMode: KeyboardMode;
   labelMode: KeyLabelMode;
   onGlobalNoteOn: (midi: number) => void;
   onGlobalNoteOff: (midi: number) => void;
@@ -51,6 +52,7 @@ export function RecordingsPage({
   globalActiveNotes,
   sustainedNotes,
   qwertyOctave,
+  keyboardMode,
   labelMode,
   onGlobalNoteOn,
   onGlobalNoteOff,
@@ -99,7 +101,6 @@ export function RecordingsPage({
     setPlaybackNotes(new Set());
 
     setPlayingId(rec.id);
-    pianoEngine.setVoice(rec.voice);
 
     let maxTime = 0;
     rec.events.forEach((ev) => {
@@ -108,7 +109,7 @@ export function RecordingsPage({
 
       const id = window.setTimeout(() => {
         if (ev.type === "noteon" && ev.midi !== undefined) {
-          pianoEngine.noteOn(ev.midi, ev.velocity ?? 0.85);
+          pianoEngine.noteOn(ev.midi, ev.velocity ?? 0.85, rec.voice);
           setPlaybackNotes((prev) => {
             const next = new Set(prev);
             next.add(ev.midi!);
@@ -149,9 +150,11 @@ export function RecordingsPage({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${rec.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.virtual-piano.json`;
+    a.download = `${rec.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.tuno.json`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -163,7 +166,7 @@ export function RecordingsPage({
       const text = await file.text();
       const parsed = JSON.parse(text) as Partial<Recording>;
       if (!parsed.title || !Array.isArray(parsed.events)) {
-        setImportError("Invalid recording file. Expected Virtual Piano JSON format.");
+        setImportError("Invalid recording file. Expected Tuno JSON format.");
         return;
       }
 
@@ -200,10 +203,9 @@ export function RecordingsPage({
   };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-8">
+    <div className="max-w-3xl mx-auto space-y-6">
       <PageHeading
         title="Recordings"
-        subtitle="Replay, inspect, or export your saved studio performances."
         sidebarCollapsed={sidebarCollapsed}
         onExpandSidebar={onExpandSidebar}
         actions={
@@ -252,6 +254,7 @@ export function RecordingsPage({
             activeNotes={combinedActiveNotes}
             sustainedNotes={sustainedNotes}
             qwertyOctave={qwertyOctave}
+            keyboardMode={keyboardMode}
             labelMode={labelMode}
             onNoteOn={onGlobalNoteOn}
             onNoteOff={onGlobalNoteOff}
@@ -267,11 +270,11 @@ export function RecordingsPage({
             No saved recordings yet
           </h2>
           <p className="mt-1 text-xs text-ink-subtle max-w-md mx-auto">
-            Press Record inside the Studio to capture a live performance with sustain pedal timing.
+            Press Record while playing the piano to save a performance here.
           </p>
           <div className="mt-5">
             <Button variant="primary" size="sm" onClick={onOpenStudio}>
-              Open Studio
+              Back to Piano
             </Button>
           </div>
         </div>

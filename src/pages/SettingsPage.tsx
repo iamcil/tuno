@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Minus, Moon, Plus, RotateCcw, Sun } from "lucide-react";
+import { ChevronDown, ChevronRight, Minus, Moon, Plus, RotateCcw, Sun } from "lucide-react";
 import type {
   AppSettings,
   KeyLabelMode,
+  KeyboardMode,
   ThemeMode,
   VoiceId,
 } from "../types/piano";
@@ -48,12 +49,12 @@ export function SettingsPage({
   onExpandSidebar,
 }: SettingsPageProps) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   return (
-    <div className="max-w-3xl mx-auto space-y-8">
+    <div className="max-w-3xl mx-auto space-y-6">
       <PageHeading
         title="Settings"
-        subtitle="Configure appearance, audio synthesis tone, and keyboard layout defaults."
         sidebarCollapsed={sidebarCollapsed}
         onExpandSidebar={onExpandSidebar}
       />
@@ -146,17 +147,17 @@ export function SettingsPage({
         </div>
       </section>
 
-      {/* Audio Engine & Sound Shaping */}
+      {/* Sound */}
       <section className="bg-surface border border-line rounded-[var(--radius-xl)] p-6 space-y-5">
         <h2 className="font-display text-base font-semibold text-ink-strong">
-          Audio Engine & Tone
+          Sound
         </h2>
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-line-subtle">
           <div>
-            <div className="text-sm font-medium text-ink">Instrument Voice</div>
+            <div className="text-sm font-medium text-ink">Instrument</div>
             <div className="text-xs text-ink-subtle">
-              Polyphonic synthesizer timbre used for live playing and previews.
+              Choose the piano or keyboard sound.
             </div>
           </div>
           <SelectDropdown
@@ -167,100 +168,143 @@ export function SettingsPage({
           />
         </div>
 
-        {(
-          [
-            {
-              key: "brightness",
-              label: "Brightness / Lid",
-              desc: "Controls upper harmonic richness and lowpass filter cutoff.",
-              min: 0,
-            },
-            {
-              key: "attack",
-              label: "Hammer Attack",
-              desc: "Balances between soft pad swells and percussive hammer strike.",
-              min: 0,
-            },
-            {
-              key: "decay",
-              label: "Decay / Release Tail",
-              desc: "Controls how long strings ring and fade after release.",
-              min: 0,
-            },
-            {
-              key: "detune",
-              label: "Unison Detune",
-              desc: "Subtle pitch spread across paired strings for chorus warmth.",
-              min: 0,
-            },
-            {
-              key: "stereoWidth",
-              label: "Stereo Width",
-              desc: "Pans bass notes left and treble notes right across the soundstage.",
-              min: 0,
-            },
-            {
-              key: "velocity",
-              label: "Touch Velocity",
-              desc: "Default strike intensity for mouse and QWERTY key input.",
-              min: 30,
-            },
-            {
-              key: "reverbMix",
-              label: "Room Reverb Mix",
-              desc: "Algorithmic acoustic hall resonance blended into the output bus.",
-              min: 0,
-            },
-            {
-              key: "masterVolume",
-              label: "Master Volume",
-              desc: "Overall output level before the master limiter.",
-              min: 0,
-            },
-          ] as const
-        ).map((item) => {
-          const valPct = Math.round(settings[item.key] * 100);
-          return (
-            <div
-              key={item.key}
-              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-line-subtle"
-            >
-              <div>
-                <div className="text-sm font-medium text-ink">{item.label}</div>
-                <div className="text-xs text-ink-subtle">{item.desc}</div>
-              </div>
-              <div className="flex items-center gap-3 w-full sm:w-56">
-                <input
-                  type="range"
-                  min={item.min}
-                  max={100}
-                  value={valPct}
-                  onChange={(e) =>
-                    onUpdateSettings({ [item.key]: Number(e.target.value) / 100 })
-                  }
-                  className="w-full accent-[var(--accent-bg)] cursor-pointer"
-                />
-                <span className="text-xs font-mono tabular-nums text-ink-subtle w-10 text-right">
-                  {valPct}%
-                </span>
-              </div>
-            </div>
-          );
-        })}
-
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-line-subtle">
           <div>
-            <div className="text-sm font-medium text-ink">Metronome Time Signature</div>
+            <div className="text-sm font-medium text-ink">Master Volume</div>
             <div className="text-xs text-ink-subtle">
-              Determines accented downbeat spacing in Studio.
+              Overall loudness of the piano.
             </div>
           </div>
-          <SelectDropdown
-            value={settings.metronomeTimeSig}
-            options={TIME_SIG_OPTIONS}
-            onChange={(metronomeTimeSig) => onUpdateSettings({ metronomeTimeSig })}
-            className="w-52"
-          />
+          <div className="flex items-center gap-3 w-full sm:w-56">
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(settings.masterVolume * 100)}
+              onChange={(e) =>
+                onUpdateSettings({ masterVolume: Number(e.target.value) / 100 })
+              }
+              className="w-full accent-[var(--accent-bg)] cursor-pointer"
+            />
+            <span className="text-xs font-mono tabular-nums text-ink-subtle w-10 text-right">
+              {Math.round(settings.masterVolume * 100)}%
+            </span>
+          </div>
+        </div>
+
+        <div className="pt-4 border-t border-line-subtle">
+          <button
+            type="button"
+            onClick={() => setAdvancedOpen((v) => !v)}
+            className="w-full flex items-center justify-between text-sm font-medium text-ink-secondary hover:text-ink-strong transition-colors cursor-pointer"
+          >
+            <span>Advanced Tone Controls</span>
+            {advancedOpen ? (
+              <ChevronDown className="w-4 h-4 text-ink-muted" />
+            ) : (
+              <ChevronRight className="w-4 h-4 text-ink-muted" />
+            )}
+          </button>
+
+          {advancedOpen && (
+            <div className="mt-4 space-y-4">
+              {(
+                [
+                  {
+                    key: "brightness",
+                    label: "Brightness / Lid",
+                    desc: "Controls upper harmonic richness and tone filter.",
+                    min: 0,
+                  },
+                  {
+                    key: "attack",
+                    label: "Hammer Attack",
+                    desc: "Balances soft swells and percussive strikes.",
+                    min: 0,
+                  },
+                  {
+                    key: "decay",
+                    label: "Decay / Release Tail",
+                    desc: "Controls how long notes ring after release.",
+                    min: 0,
+                  },
+                  {
+                    key: "detune",
+                    label: "Unison Detune",
+                    desc: "Subtle pitch warmth across paired strings.",
+                    min: 0,
+                  },
+                  {
+                    key: "stereoWidth",
+                    label: "Stereo Width",
+                    desc: "Spreads bass left and treble right.",
+                    min: 0,
+                  },
+                  {
+                    key: "velocity",
+                    label: "Touch Velocity",
+                    desc: "Default strike strength for clicks and keys.",
+                    min: 30,
+                  },
+                  {
+                    key: "reverbMix",
+                    label: "Room Reverb",
+                    desc: "Acoustic room echo blended into output.",
+                    min: 0,
+                  },
+                ] as const
+              ).map((item) => {
+                const valPct = Math.round(settings[item.key] * 100);
+                return (
+                  <div
+                    key={item.key}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-line-subtle"
+                  >
+                    <div>
+                      <div className="text-sm font-medium text-ink">{item.label}</div>
+                      <div className="text-xs text-ink-subtle">{item.desc}</div>
+                    </div>
+                    <div className="flex items-center gap-3 w-full sm:w-56">
+                      <input
+                        type="range"
+                        min={item.min}
+                        max={100}
+                        value={valPct}
+                        onChange={(e) =>
+                          onUpdateSettings({
+                            [item.key]: Number(e.target.value) / 100,
+                          })
+                        }
+                        className="w-full accent-[var(--accent-bg)] cursor-pointer"
+                      />
+                      <span className="text-xs font-mono tabular-nums text-ink-subtle w-10 text-right">
+                        {valPct}%
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-line-subtle">
+                <div>
+                  <div className="text-sm font-medium text-ink">
+                    Metronome Time Signature
+                  </div>
+                  <div className="text-xs text-ink-subtle">
+                    Determines accented downbeat spacing.
+                  </div>
+                </div>
+                <SelectDropdown
+                  value={settings.metronomeTimeSig}
+                  options={TIME_SIG_OPTIONS}
+                  onChange={(metronomeTimeSig) =>
+                    onUpdateSettings({ metronomeTimeSig })
+                  }
+                  className="w-52"
+                />
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -271,29 +315,69 @@ export function SettingsPage({
         </h2>
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-line-subtle">
-          <div>
-            <div className="text-sm font-medium text-ink">Keyboard View Octave</div>
-            <div className="text-xs text-ink-subtle">
-              Lowest C note of the full 4-octave keyboard (shift up or down anytime).
+          <div className="max-w-md">
+            <div className="text-sm font-medium text-ink">Keyboard Mapping Mode</div>
+            <div className="text-xs text-ink-subtle mt-0.5">
+              {settings.keyboardMode === "virtualpiano"
+                ? "5-octave (61-key) left-to-right layout (1–m) matching VirtualPiano.net text sheets. Hold Shift for sharps (#)."
+                : "3-octave DAW / Synth layout (Z–M, Q–U, I–/) with dedicated black keys above white keys. Hold Shift to jump +1 octave."}
             </div>
           </div>
-          <div className="flex items-center p-1 bg-subtle border border-line rounded-[var(--radius-lg)] self-start">
-            {[1, 2, 3, 4].map((oct) => (
+
+          <div className="flex items-center p-1 bg-subtle border border-line rounded-[var(--radius-lg)] self-start shrink-0">
+            {(
+              [
+                { value: "daw", label: "DAW / Synth" },
+                { value: "virtualpiano", label: "VirtualPiano" },
+              ] as Array<{ value: KeyboardMode; label: string }>
+            ).map((opt) => (
               <button
-                key={oct}
+                key={opt.value}
                 type="button"
-                onClick={() =>
-                  onUpdateSettings({ startOctave: oct, qwertyOctave: oct })
-                }
-                className={`px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-md)] transition-colors cursor-pointer ${
-                  settings.startOctave === oct
+                onClick={() => onUpdateSettings({ keyboardMode: opt.value })}
+                className={`px-3 py-1.5 text-xs rounded-[var(--radius-md)] transition-colors cursor-pointer whitespace-nowrap ${
+                  settings.keyboardMode === opt.value
                     ? "bg-elevated text-ink-strong font-medium border border-line"
                     : "text-ink-muted hover:text-ink-strong border border-transparent"
                 }`}
               >
-                C{oct}–C{oct + 4}
+                {opt.label}
               </button>
             ))}
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-line-subtle">
+          <div>
+            <div className="text-sm font-medium text-ink">Keyboard View Octave</div>
+            <div className="text-xs text-ink-subtle">
+              {settings.keyboardMode === "virtualpiano"
+                ? "Lowest C note of the full 5-octave (61-key) keyboard."
+                : "Lowest C note of the full 4-octave keyboard (shift up or down anytime)."}
+            </div>
+          </div>
+          <div className="flex items-center p-1 bg-subtle border border-line rounded-[var(--radius-lg)] self-start">
+            {(settings.keyboardMode === "virtualpiano" ? [1, 2, 3] : [1, 2, 3, 4]).map(
+              (oct) => {
+                const span = settings.keyboardMode === "virtualpiano" ? 5 : 4;
+                return (
+                  <button
+                    key={oct}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({ startOctave: oct, qwertyOctave: oct })
+                    }
+                    className={`px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-md)] transition-colors cursor-pointer whitespace-nowrap ${
+                      settings.startOctave === oct
+                        ? "bg-elevated text-ink-strong font-medium border border-line"
+                        : "text-ink-muted hover:text-ink-strong border border-transparent"
+                    }`}
+                  >
+                    C{oct}–C{oct + span}
+                  </button>
+                );
+              }
+            )}
           </div>
         </div>
 

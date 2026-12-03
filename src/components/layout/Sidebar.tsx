@@ -2,6 +2,7 @@ import {
   AudioLines,
   Keyboard,
   Layers,
+  ListMusic,
   PanelLeftClose,
   Piano,
   Settings,
@@ -36,7 +37,8 @@ export function Sidebar({
     icon: typeof Piano;
     count?: number;
   }> = [
-    { id: "play", label: "Studio", icon: Piano },
+    { id: "play", label: "Play", icon: Piano },
+    { id: "studio", label: "Studio", icon: ListMusic },
     { id: "theory", label: "Chords & Scales", icon: Layers },
     {
       id: "recordings",
@@ -51,7 +53,7 @@ export function Sidebar({
     label: string;
     icon: typeof Keyboard;
   }> = [
-    { id: "keybinds", label: "Keybinds", icon: Keyboard },
+    { id: "keybinds", label: "Shortcuts", icon: Keyboard },
     { id: "settings", label: "Settings", icon: Settings },
   ];
 
@@ -64,9 +66,13 @@ export function Sidebar({
     <div className="h-full flex flex-col bg-sidebar border-r border-line w-[var(--sidebar-width)] select-none">
       {/* Top 56px Brand Header */}
       <div className="h-14 px-5 flex items-center justify-between border-b border-line shrink-0">
-        <span className="font-display text-lg font-bold tracking-tight text-ink-strong whitespace-nowrap">
+        <button
+          type="button"
+          onClick={() => handleSelect("play")}
+          className="font-display text-lg font-bold tracking-tight text-ink-strong whitespace-nowrap cursor-pointer hover:opacity-80 transition-opacity"
+        >
           {APP_NAME}
-        </span>
+        </button>
 
         <div className="flex items-center gap-1">
           <IconButton
@@ -150,7 +156,9 @@ export function Sidebar({
 
   return (
     <>
-      {!collapsed && <aside className="hidden md:block shrink-0 h-full">{navContent}</aside>}
+      {!collapsed && (
+        <aside className="hidden md:block shrink-0 h-full">{navContent}</aside>
+      )}
 
       {mobileOpen && (
         <div

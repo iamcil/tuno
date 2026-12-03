@@ -9,10 +9,11 @@ interface TopBarProps {
 }
 
 const PAGE_LABELS: Record<NavPage, string> = {
-  play: "Studio",
+  play: "Play",
+  studio: "Studio",
   theory: "Chords & Scales",
   recordings: "Recordings",
-  keybinds: "Keybinds",
+  keybinds: "Shortcuts",
   settings: "Settings",
 };
 

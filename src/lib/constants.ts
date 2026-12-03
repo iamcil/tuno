@@ -1,12 +1,13 @@
 import type {
   AppSettings,
   KeybindItem,
+  KeyboardMode,
   PianoKeyInfo,
   SoundPreset,
   VoicePreset,
 } from "../types/piano";
 
-export const APP_NAME = "Virtual Piano";
+export const APP_NAME = "Tuno";
 export const FULL_KEYBOARD_OCTAVES = 4;
 
 export const NOTE_NAMES = [
@@ -275,6 +276,92 @@ export const OFFSET_TO_KEY_LABEL: Record<number, string> = {
   36: "/",
 };
 
+/**
+ * VirtualPiano.net / Text-Sheet 61-key (5-octave) mapping.
+ * Maps KeyboardEvent.code -> white-key semitone offset (0..60).
+ * Holding Shift adds +1 semitone for black keys (where the white key has a sharp).
+ */
+export const VP_CODE_TO_WHITE_OFFSET: Record<string, number> = {
+  // Octave 1 (C..B = 0..11)
+  Digit1: 0,
+  Digit2: 2,
+  Digit3: 4,
+  Digit4: 5,
+  Digit5: 7,
+  Digit6: 9,
+  Digit7: 11,
+  // Octave 2 (C..B = 12..23)
+  Digit8: 12,
+  Digit9: 14,
+  Digit0: 16,
+  KeyQ: 17,
+  KeyW: 19,
+  KeyE: 21,
+  KeyR: 23,
+  // Octave 3 (C..B = 24..35)
+  KeyT: 24,
+  KeyY: 26,
+  KeyU: 28,
+  KeyI: 29,
+  KeyO: 31,
+  KeyP: 33,
+  KeyA: 35,
+  // Octave 4 (C..B = 36..47)
+  KeyS: 36,
+  KeyD: 38,
+  KeyF: 40,
+  KeyG: 41,
+  KeyH: 43,
+  KeyJ: 45,
+  KeyK: 47,
+  // Octave 5 + Top C (C..C = 48..60)
+  KeyL: 48,
+  KeyZ: 50,
+  KeyX: 52,
+  KeyC: 53,
+  KeyV: 55,
+  KeyB: 57,
+  KeyN: 59,
+  KeyM: 60,
+};
+
+/** White-key offsets in 0..60 that have a black sharp (+1) when Shift is held */
+export const VP_SHARPABLE_OFFSETS = new Set<number>([
+  0, 2, 5, 7, 9,
+  12, 14, 17, 19, 21,
+  24, 26, 29, 31, 33,
+  36, 38, 41, 43, 45,
+  48, 50, 53, 55, 57,
+]);
+
+/** Display character for each semitone offset 0..60 in VirtualPiano.net notation */
+export const VP_OFFSET_TO_KEY_LABEL: Record<number, string> = {
+  0: "1", 1: "!", 2: "2", 3: "@", 4: "3", 5: "4", 6: "$", 7: "5", 8: "%", 9: "6", 10: "^", 11: "7",
+  12: "8", 13: "*", 14: "9", 15: "(", 16: "0", 17: "q", 18: "Q", 19: "w", 20: "W", 21: "e", 22: "E", 23: "r",
+  24: "t", 25: "T", 26: "y", 27: "Y", 28: "u", 29: "i", 30: "I", 31: "o", 32: "O", 33: "p", 34: "P", 35: "a",
+  36: "s", 37: "S", 38: "d", 39: "D", 40: "f", 41: "g", 42: "G", 43: "h", 44: "H", 45: "j", 46: "J", 47: "k",
+  48: "l", 49: "L", 50: "z", 51: "Z", 52: "x", 53: "c", 54: "C", 55: "v", 56: "V", 57: "b", 58: "B", 59: "n", 60: "m",
+};
+
+export function getKeyLabelForMidi(
+  midi: number,
+  qwertyOctave: number,
+  keyboardMode: KeyboardMode
+): string | undefined {
+  const baseMidi = (qwertyOctave + 1) * 12;
+  const offset = midi - baseMidi;
+  if (keyboardMode === "virtualpiano") {
+    return VP_OFFSET_TO_KEY_LABEL[offset];
+  }
+  const direct = OFFSET_TO_KEY_LABEL[offset];
+  if (direct) return direct;
+  if (offset >= 37 && offset <= 48) {
+    const shifted = OFFSET_TO_KEY_LABEL[offset - 12];
+    if (shifted) return `⇧${shifted}`;
+  }
+  return undefined;
+}
+
 export const DEFAULT_SETTINGS: AppSettings = {
   voice: "grand",
   masterVolume: 0.8,
@@ -285,6 +372,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   decay: 0.65,
   detune: 0.25,
   stereoWidth: 0.6,
+  keyboardMode: "daw",
   keyLabelMode: "both",
   startOctave: 2,
   qwertyOctave: 2,
@@ -344,8 +432,8 @@ export const KEYBIND_ITEMS: KeybindItem[] = [
     category: "Navigation",
   },
   {
-    keys: ["Alt", "+", "1–5"],
-    description: "Switch views (Studio, Chords & Scales, Recordings, Keybinds, Settings)",
+    keys: ["Alt", "+", "1–6"],
+    description: "Switch views (Play, Studio, Chords & Scales, Recordings, Shortcuts, Settings)",
     category: "Navigation",
   },
   {

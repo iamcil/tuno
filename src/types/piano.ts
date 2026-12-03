@@ -2,9 +2,50 @@ export type VoiceId = "grand" | "upright" | "rhodes" | "harpsichord" | "organ";
 
 export type KeyLabelMode = "both" | "notes" | "keys" | "off";
 
-export type NavPage = "play" | "theory" | "recordings" | "keybinds" | "settings";
+export type NavPage =
+  | "play"
+  | "studio"
+  | "theory"
+  | "recordings"
+  | "keybinds"
+  | "settings";
 
 export type ThemeMode = "light" | "dark";
+
+export type KeyboardMode = "daw" | "virtualpiano";
+
+export type SnapDivision = 1 | 0.5 | 0.25 | 0;
+
+export interface StudioNote {
+  id: string;
+  midi: number;
+  startBeat: number;
+  durationBeats: number;
+  velocity: number;
+}
+
+export interface StudioTrack {
+  id: string;
+  name: string;
+  voice: VoiceId;
+  volume: number; // 0..1
+  mute: boolean;
+  solo: boolean;
+  notes: StudioNote[];
+}
+
+export interface StudioProject {
+  id: string;
+  title: string;
+  bpm: number;
+  beatsPerBar: number;
+  totalBars: number;
+  loopEnabled: boolean;
+  loopStartBar: number; // 0-based inclusive
+  loopEndBar: number; // 0-based exclusive
+  tracks: StudioTrack[];
+  updatedAt: string;
+}
 
 export interface VoicePreset {
   id: VoiceId;
@@ -77,6 +118,7 @@ export interface ScaleDefinition {
 }
 
 export interface AppSettings extends ToneSettings {
+  keyboardMode: KeyboardMode;
   keyLabelMode: KeyLabelMode;
   startOctave: number; // 1 to 4 (full 4-octave range)
   qwertyOctave: number; // 1 to 5

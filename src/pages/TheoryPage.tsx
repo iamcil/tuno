@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Play, Sparkles } from "lucide-react";
-import type { KeyLabelMode, PianoKeyInfo } from "../types/piano";
+import type { KeyLabelMode, KeyboardMode, PianoKeyInfo } from "../types/piano";
 import { NOTE_NAMES, midiToNoteName } from "../lib/constants";
 import {
   CHORD_QUALITIES,
@@ -17,6 +17,7 @@ interface TheoryPageProps {
   keys: PianoKeyInfo[];
   labelMode: KeyLabelMode;
   qwertyOctave: number;
+  keyboardMode: KeyboardMode;
   globalActiveNotes: Set<number>;
   sustainedNotes: Set<number>;
   onGlobalNoteOn: (midi: number) => void;
@@ -31,6 +32,7 @@ export function TheoryPage({
   keys,
   labelMode,
   qwertyOctave,
+  keyboardMode,
   globalActiveNotes,
   sustainedNotes,
   onGlobalNoteOn,
@@ -70,11 +72,36 @@ export function TheoryPage({
   );
 
   const targetNotes = useMemo(() => {
-    if (tab === "chords") {
-      return buildChordMidiNotes(rootPc, selectedChord.intervals, 4);
+    const intervals =
+      tab === "chords" ? selectedChord.intervals : selectedScale.intervals;
+    const minMidi = keys[0]?.midi ?? 36;
+    const maxMidi = keys[keys.length - 1]?.midi ?? 84;
+    const baseOctave = keys[0]?.octave ?? 2;
+
+    // Prefer octave 4 when all notes fit on the visible keyboard; otherwise fit inside visible range
+    const preferred =
+      tab === "chords"
+        ? buildChordMidiNotes(rootPc, intervals, 4)
+        : buildScaleMidiNotes(rootPc, intervals, 4);
+    if (
+      preferred.every((m) => m >= minMidi && m <= maxMidi)
+    ) {
+      return preferred;
     }
-    return buildScaleMidiNotes(rootPc, selectedScale.intervals, 4);
-  }, [tab, rootPc, selectedChord, selectedScale]);
+
+    const fallbackOctave = baseOctave + 1;
+    const candidate =
+      tab === "chords"
+        ? buildChordMidiNotes(rootPc, intervals, fallbackOctave)
+        : buildScaleMidiNotes(rootPc, intervals, fallbackOctave);
+    if (candidate.every((m) => m >= minMidi && m <= maxMidi)) {
+      return candidate;
+    }
+
+    return tab === "chords"
+      ? buildChordMidiNotes(rootPc, intervals, baseOctave)
+      : buildScaleMidiNotes(rootPc, intervals, baseOctave);
+  }, [tab, rootPc, selectedChord, selectedScale, keys]);
 
   const highlightedSet = useMemo(() => new Set(targetNotes), [targetNotes]);
 
@@ -134,14 +161,10 @@ export function TheoryPage({
   const displayDescription =
     tab === "chords" ? selectedChord.description : selectedScale.description;
 
-  const intervals =
-    tab === "chords" ? selectedChord.intervals : selectedScale.intervals;
-
   return (
-    <div className="max-w-6xl mx-auto space-y-8">
+    <div className="max-w-6xl mx-auto space-y-6">
       <PageHeading
         title="Chords & Scales"
-        subtitle="Explore voicings, modal structures, and intervals directly with mouse or QWERTY keys."
         sidebarCollapsed={sidebarCollapsed}
         onExpandSidebar={onExpandSidebar}
         actions={
@@ -173,8 +196,8 @@ export function TheoryPage({
       />
 
       {/* Root Selector */}
-      <section className="space-y-3">
-        <div className="text-xs font-medium text-ink-muted">Root Pitch</div>
+      <section className="space-y-2.5">
+        <div className="text-xs font-medium text-ink-muted">Root Note</div>
         <div className="grid grid-cols-6 sm:grid-cols-12 gap-1.5">
           {NOTE_NAMES.map((note, pc) => {
             const active = rootPc === pc;
@@ -204,11 +227,8 @@ export function TheoryPage({
               {displayTitle}
             </h2>
             <p className="mt-1 text-xs text-ink-subtle">{displayDescription}</p>
-            <div className="mt-2.5 flex flex-wrap items-center gap-4 text-xs font-mono tabular-nums text-ink-muted">
-              <span>
-                Notes: {targetNotes.map((m) => midiToNoteName(m)).join(" · ")}
-              </span>
-              <span>Semitones: {intervals.join(" – ")}</span>
+            <div className="mt-2 text-xs font-mono tabular-nums text-ink-muted">
+              {targetNotes.map((m) => midiToNoteName(m)).join(" · ")}
             </div>
           </div>
 
@@ -256,6 +276,7 @@ export function TheoryPage({
           sustainedNotes={sustainedNotes}
           highlightedNotes={highlightedSet}
           qwertyOctave={qwertyOctave}
+          keyboardMode={keyboardMode}
           labelMode={labelMode === "off" ? "notes" : labelMode}
           onNoteOn={onGlobalNoteOn}
           onNoteOff={onGlobalNoteOff}

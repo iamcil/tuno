@@ -13,6 +13,8 @@ import {
   DEFAULT_SETTINGS,
   FULL_KEYBOARD_OCTAVES,
   QWERTY_CODE_TO_OFFSET,
+  VP_CODE_TO_WHITE_OFFSET,
+  VP_SHARPABLE_OFFSETS,
   buildKeyboardKeys,
 } from "./lib/constants";
 import {
@@ -32,7 +34,8 @@ import { Sidebar } from "./components/layout/Sidebar";
 import { TopBar } from "./components/layout/TopBar";
 import { Button } from "./components/ui/Button";
 import { PianoKeyboard } from "./components/piano/PianoKeyboard";
-import { StudioPage } from "./pages/StudioPage";
+import { PlayPage } from "./pages/PlayPage";
+import { StudioPage, type StudioInputBridge } from "./pages/StudioPage";
 import { TheoryPage } from "./pages/TheoryPage";
 import { RecordingsPage } from "./pages/RecordingsPage";
 import { KeybindsPage } from "./pages/KeybindsPage";
@@ -40,6 +43,7 @@ import { SettingsPage } from "./pages/SettingsPage";
 
 const NAV_ORDER: NavPage[] = [
   "play",
+  "studio",
   "theory",
   "recordings",
   "keybinds",
@@ -98,6 +102,14 @@ export function App() {
   const sustainDownRef = useRef(sustainDown);
   sustainDownRef.current = sustainDown;
 
+  const activePageRef = useRef(activePage);
+  activePageRef.current = activePage;
+
+  const focusModeRef = useRef(focusMode);
+  focusModeRef.current = focusMode;
+
+  const studioBridgeRef = useRef<StudioInputBridge | null>(null);
+
   const qwertyHeldRef = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
@@ -144,7 +156,16 @@ export function App() {
   );
 
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
-    setSettings((prev) => ({ ...prev, ...patch }));
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      if (patch.keyboardMode && patch.keyboardMode !== prev.keyboardMode) {
+        if (patch.keyboardMode === "virtualpiano") {
+          next.startOctave = Math.min(prev.startOctave, 3);
+          next.qwertyOctave = Math.min(prev.qwertyOctave, 3);
+        }
+      }
+      return next;
+    });
   }, []);
 
   const handleApplyPreset = useCallback((preset: SoundPreset) => {
@@ -180,6 +201,15 @@ export function App() {
   }, []);
 
   const handleNoteOn = useCallback((midi: number) => {
+    if (
+      activePageRef.current === "studio" &&
+      !focusModeRef.current &&
+      studioBridgeRef.current
+    ) {
+      studioBridgeRef.current.onNoteOn(midi);
+      return;
+    }
+
     const vel = settingsRef.current.velocity;
     pianoEngine.noteOn(midi, vel);
 
@@ -205,6 +235,15 @@ export function App() {
   }, []);
 
   const handleNoteOff = useCallback((midi: number) => {
+    if (
+      activePageRef.current === "studio" &&
+      !focusModeRef.current &&
+      studioBridgeRef.current
+    ) {
+      studioBridgeRef.current.onNoteOff(midi);
+      return;
+    }
+
     pianoEngine.noteOff(midi);
 
     setActiveNotes((prev) => {
@@ -229,6 +268,15 @@ export function App() {
   }, []);
 
   const handleSetSustain = useCallback((down: boolean) => {
+    if (
+      activePageRef.current === "studio" &&
+      !focusModeRef.current &&
+      studioBridgeRef.current
+    ) {
+      studioBridgeRef.current.onSetSustain(down);
+      return;
+    }
+
     setSustainDown(down);
     pianoEngine.setSustainPedal(down);
     if (!down) {
@@ -246,6 +294,7 @@ export function App() {
 
   const handlePanicStop = useCallback(() => {
     qwertyHeldRef.current.clear();
+    studioBridgeRef.current?.onPanicStop();
     setSustainDown(false);
     pianoEngine.setSustainPedal(false);
     pianoEngine.stopAll();
@@ -318,6 +367,7 @@ export function App() {
       if (e.key === "Escape") {
         handlePanicStop();
         setFocusMode(false);
+        setMobileMenuOpen(false);
         return;
       }
 
@@ -330,8 +380,8 @@ export function App() {
         return;
       }
 
-      // Alt + 1..5 page switching
-      if (e.altKey && e.key >= "1" && e.key <= "5") {
+      // Alt + 1..6 page switching
+      if (e.altKey && e.key >= "1" && e.key <= "6") {
         const idx = Number(e.key) - 1;
         const page = NAV_ORDER[idx];
         if (page) {
@@ -346,7 +396,29 @@ export function App() {
       // Alt + R toggles recording
       if (e.altKey && e.code === "KeyR") {
         e.preventDefault();
-        handleToggleRecording();
+        if (
+          activePageRef.current === "studio" &&
+          !focusModeRef.current &&
+          studioBridgeRef.current
+        ) {
+          studioBridgeRef.current.onToggleRecord();
+        } else {
+          handleToggleRecording();
+        }
+        return;
+      }
+
+      // Enter toggles Studio playback when on Studio view
+      if (
+        e.key === "Enter" &&
+        activePageRef.current === "studio" &&
+        !focusModeRef.current &&
+        studioBridgeRef.current &&
+        target?.tagName !== "BUTTON" &&
+        target?.tagName !== "SELECT"
+      ) {
+        e.preventDefault();
+        studioBridgeRef.current.onTogglePlay();
         return;
       }
 
@@ -380,13 +452,32 @@ export function App() {
           return;
         }
         e.preventDefault();
+        const maxOctave =
+          settingsRef.current.keyboardMode === "virtualpiano" ? 3 : 5;
         updateSettings({
-          qwertyOctave: Math.min(5, settingsRef.current.qwertyOctave + 1),
+          qwertyOctave: Math.min(maxOctave, settingsRef.current.qwertyOctave + 1),
         });
         return;
       }
 
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (settingsRef.current.keyboardMode === "virtualpiano") {
+        const whiteOffset = VP_CODE_TO_WHITE_OFFSET[e.code];
+        if (whiteOffset !== undefined) {
+          e.preventDefault();
+          if (e.repeat || qwertyHeldRef.current.has(e.code)) return;
+          let offset = whiteOffset;
+          if (e.shiftKey) {
+            if (!VP_SHARPABLE_OFFSETS.has(whiteOffset)) return;
+            offset += 1;
+          }
+          const midi = (settingsRef.current.qwertyOctave + 1) * 12 + offset;
+          qwertyHeldRef.current.set(e.code, midi);
+          handleNoteOn(midi);
+        }
+        return;
+      }
 
       const baseOffset = QWERTY_CODE_TO_OFFSET[e.code];
       if (baseOffset !== undefined) {
@@ -439,10 +530,12 @@ export function App() {
     updateSettings,
   ]);
 
-  const fullKeyboardKeys = useMemo(
-    () => buildKeyboardKeys(settings.startOctave, FULL_KEYBOARD_OCTAVES),
-    [settings.startOctave]
-  );
+  const fullKeyboardKeys = useMemo(() => {
+    if (settings.keyboardMode === "virtualpiano") {
+      return buildKeyboardKeys(Math.min(settings.startOctave, 3), 5);
+    }
+    return buildKeyboardKeys(settings.startOctave, FULL_KEYBOARD_OCTAVES);
+  }, [settings.startOctave, settings.keyboardMode]);
 
   const handleNavigate = (page: NavPage) => {
     if (page !== activePage) {
@@ -489,6 +582,7 @@ export function App() {
                   activeNotes={activeNotes}
                   sustainedNotes={sustainedNotes}
                   qwertyOctave={settings.qwertyOctave}
+                  keyboardMode={settings.keyboardMode}
                   labelMode={settings.keyLabelMode}
                   onNoteOn={handleNoteOn}
                   onNoteOff={handleNoteOff}
@@ -517,7 +611,7 @@ export function App() {
 
               <main className="flex-1 overflow-y-auto px-[var(--space-page-x)] lg:px-[var(--space-page-x-lg)] py-6 lg:py-8">
                 {activePage === "play" && (
-                  <StudioPage
+                  <PlayPage
                     keys={fullKeyboardKeys}
                     settings={settings}
                     onUpdateSettings={updateSettings}
@@ -547,11 +641,22 @@ export function App() {
                   />
                 )}
 
+                {activePage === "studio" && (
+                  <StudioPage
+                    keys={fullKeyboardKeys}
+                    settings={settings}
+                    sidebarCollapsed={sidebarCollapsed}
+                    onExpandSidebar={() => setSidebarCollapsed(false)}
+                    bridgeRef={studioBridgeRef}
+                  />
+                )}
+
                 {activePage === "theory" && (
                   <TheoryPage
                     keys={fullKeyboardKeys}
                     labelMode={settings.keyLabelMode}
                     qwertyOctave={settings.qwertyOctave}
+                    keyboardMode={settings.keyboardMode}
                     globalActiveNotes={activeNotes}
                     sustainedNotes={sustainedNotes}
                     onGlobalNoteOn={handleNoteOn}
@@ -580,6 +685,7 @@ export function App() {
                     globalActiveNotes={activeNotes}
                     sustainedNotes={sustainedNotes}
                     qwertyOctave={settings.qwertyOctave}
+                    keyboardMode={settings.keyboardMode}
                     labelMode={settings.keyLabelMode}
                     onGlobalNoteOn={handleNoteOn}
                     onGlobalNoteOff={handleNoteOff}
@@ -590,6 +696,11 @@ export function App() {
 
                 {activePage === "keybinds" && (
                   <KeybindsPage
+                    keyboardMode={settings.keyboardMode}
+                    onChangeKeyboardMode={(mode) => {
+                      handlePanicStop();
+                      updateSettings({ keyboardMode: mode });
+                    }}
                     sidebarCollapsed={sidebarCollapsed}
                     onExpandSidebar={() => setSidebarCollapsed(false)}
                   />
