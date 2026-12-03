@@ -69,9 +69,15 @@ export function Sidebar({
         <button
           type="button"
           onClick={() => handleSelect("play")}
-          className="font-display text-lg font-bold tracking-tight text-ink-strong whitespace-nowrap cursor-pointer hover:opacity-80 transition-opacity"
+          className="flex items-center gap-2 font-display text-lg font-bold tracking-tight text-ink-strong whitespace-nowrap cursor-pointer hover:opacity-80 transition-opacity"
         >
-          {APP_NAME}
+          <img
+            src="./logo.svg"
+            alt=""
+            aria-hidden="true"
+            className="w-6 h-6 shrink-0 invert dark:invert-0"
+          />
+          <span>{APP_NAME}</span>
         </button>
 
         <div className="flex items-center gap-1">
