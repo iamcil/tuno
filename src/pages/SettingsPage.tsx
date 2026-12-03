@@ -18,6 +18,7 @@ import { PageHeading } from "../components/layout/PageHeading";
 import { Button } from "../components/ui/Button";
 import { IconButton } from "../components/ui/IconButton";
 import { SelectDropdown, type SelectOption } from "../components/ui/SelectDropdown";
+import type { UseWebMidiResult } from "../lib/useWebMidi";
 
 interface SettingsPageProps {
   theme: ThemeMode;
@@ -29,6 +30,7 @@ interface SettingsPageProps {
   onResetAll: () => void;
   sidebarCollapsed: boolean;
   onExpandSidebar: () => void;
+  midi: UseWebMidiResult;
 }
 
 const VOICE_OPTIONS: SelectOption<VoiceId>[] = VOICE_PRESETS.map((v) => ({
@@ -53,9 +55,36 @@ export function SettingsPage({
   onResetAll,
   sidebarCollapsed,
   onExpandSidebar,
+  midi,
 }: SettingsPageProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+
+  const midiDeviceOptions: SelectOption<string>[] = [
+    {
+      value: "all",
+      label: "All MIDI Inputs",
+      hint:
+        midi.devices.length > 0
+          ? `${midi.devices.length} available`
+          : "Listen to any connected instrument",
+    },
+    ...midi.devices.map((d) => ({
+      value: d.id,
+      label: d.name,
+      hint: d.manufacturer || undefined,
+    })),
+    ...(settings.midiInputId !== "all" &&
+    !midi.devices.some((d) => d.id === settings.midiInputId)
+      ? [
+          {
+            value: settings.midiInputId,
+            label: "Saved MIDI Device",
+            hint: "Not currently connected",
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
@@ -450,6 +479,128 @@ export function SettingsPage({
             ))}
           </div>
         </div>
+      </section>
+
+      {/* MIDI Controllers */}
+      <section className="bg-surface border border-line rounded-[var(--radius-xl)] p-6 space-y-5">
+        <h2 className="font-display text-base font-semibold text-ink-strong">
+          MIDI Controllers
+        </h2>
+
+        {!midi.supported ? (
+          <div className="pt-2 border-t border-line-subtle text-xs text-ink-subtle">
+            Web MIDI is unavailable in this browser. Open Tuno in Chrome, Edge, or Firefox with Web MIDI enabled to connect external MIDI keyboards and pedals.
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-line-subtle">
+              <div>
+                <div className="text-sm font-medium text-ink">MIDI Input</div>
+                <div className="text-xs text-ink-subtle">
+                  Play notes, sustain pedal (CC 64), and velocity from a connected MIDI keyboard across Play and Studio.
+                </div>
+              </div>
+
+              <div className="flex items-center p-1 bg-subtle ring-1 ring-inset ring-line rounded-[var(--radius-md)] self-start shrink-0">
+                {(
+                  [
+                    { value: true, label: "On" },
+                    { value: false, label: "Off" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => onUpdateSettings({ midiEnabled: opt.value })}
+                    className={`appearance-none px-3 py-1.5 text-xs rounded-[var(--radius-md)] transition-colors cursor-pointer ${
+                      settings.midiEnabled === opt.value
+                        ? "bg-elevated text-ink-strong font-medium ring-1 ring-inset ring-line"
+                        : "text-ink-muted hover:text-ink-strong"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {settings.midiEnabled && (
+              <>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-line-subtle">
+                  <div>
+                    <div className="text-sm font-medium text-ink">
+                      Input Device
+                    </div>
+                    <div className="text-xs text-ink-subtle">
+                      {midi.permissionDenied
+                        ? "Browser permission is needed to detect connected MIDI instruments."
+                        : midi.devices.length === 0
+                        ? "Plug in a USB or Bluetooth MIDI keyboard, then click Scan if it does not appear."
+                        : `${midi.devices.length} MIDI input${
+                            midi.devices.length === 1 ? "" : "s"
+                          } detected.`}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {!midi.permissionDenied && (
+                      <SelectDropdown
+                        value={settings.midiInputId}
+                        options={midiDeviceOptions}
+                        onChange={(midiInputId) =>
+                          onUpdateSettings({ midiInputId })
+                        }
+                        className="w-52"
+                      />
+                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void midi.requestAccess()}
+                    >
+                      {midi.permissionDenied ? "Connect MIDI" : "Scan"}
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-line-subtle">
+                  <div>
+                    <div className="text-sm font-medium text-ink">
+                      Hardware Velocity
+                    </div>
+                    <div className="text-xs text-ink-subtle">
+                      Use real strike dynamics from your MIDI controller or lock every note to Touch Velocity.
+                    </div>
+                  </div>
+
+                  <div className="flex items-center p-1 bg-subtle ring-1 ring-inset ring-line rounded-[var(--radius-md)] self-start shrink-0">
+                    {(
+                      [
+                        { value: true, label: "Dynamic" },
+                        { value: false, label: "Fixed" },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        onClick={() =>
+                          onUpdateSettings({ midiVelocitySensitive: opt.value })
+                        }
+                        className={`appearance-none px-3 py-1.5 text-xs rounded-[var(--radius-md)] transition-colors cursor-pointer ${
+                          settings.midiVelocitySensitive === opt.value
+                            ? "bg-elevated text-ink-strong font-medium ring-1 ring-inset ring-line"
+                            : "text-ink-muted hover:text-ink-strong"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+          </>
+        )}
       </section>
 
       {/* Reset Preferences */}

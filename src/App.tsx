@@ -32,6 +32,7 @@ import {
   setStoredZoom,
 } from "./lib/storage";
 import { pianoEngine } from "./audio/pianoEngine";
+import { useWebMidi } from "./lib/useWebMidi";
 import { Sidebar } from "./components/layout/Sidebar";
 import { TopBar } from "./components/layout/TopBar";
 import { Button } from "./components/ui/Button";
@@ -232,17 +233,20 @@ export function App() {
     setCustomPresets((prev) => prev.filter((p) => p.id !== id));
   }, []);
 
-  const handleNoteOn = useCallback((midi: number) => {
+  const handleNoteOn = useCallback((midi: number, velocityOverride?: number) => {
     if (
       activePageRef.current === "studio" &&
       !focusModeRef.current &&
       studioBridgeRef.current
     ) {
-      studioBridgeRef.current.onNoteOn(midi);
+      studioBridgeRef.current.onNoteOn(midi, velocityOverride);
       return;
     }
 
-    const vel = settingsRef.current.velocity;
+    const vel = Math.max(
+      0.05,
+      Math.min(1, velocityOverride ?? settingsRef.current.velocity)
+    );
     pianoEngine.noteOn(midi, vel);
 
     setActiveNotes((prev) => {
@@ -333,6 +337,17 @@ export function App() {
     setActiveNotes(new Set());
     setSustainedNotes(new Set());
   }, []);
+
+  const midi = useWebMidi({
+    enabled: settings.midiEnabled,
+    selectedInputId: settings.midiInputId,
+    velocitySensitive: settings.midiVelocitySensitive,
+    defaultVelocity: settings.velocity,
+    onNoteOn: handleNoteOn,
+    onNoteOff: handleNoteOff,
+    onSetSustain: handleSetSustain,
+    onPanicStop: handlePanicStop,
+  });
 
   const handleToggleRecording = useCallback(() => {
     if (isRecordingRef.current) {
@@ -669,6 +684,7 @@ export function App() {
                     sidebarCollapsed={sidebarCollapsed}
                     onExpandSidebar={() => setSidebarCollapsed(false)}
                     onEnterFocusMode={() => setFocusMode(true)}
+                    midi={midi}
                   />
                 )}
 
@@ -748,6 +764,7 @@ export function App() {
                     onResetAll={handleResetAll}
                     sidebarCollapsed={sidebarCollapsed}
                     onExpandSidebar={() => setSidebarCollapsed(false)}
+                    midi={midi}
                   />
                 )}
               </main>

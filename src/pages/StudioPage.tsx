@@ -49,7 +49,7 @@ import {
 } from "../components/studio/PianoRoll";
 
 export interface StudioInputBridge {
-  onNoteOn: (midi: number) => void;
+  onNoteOn: (midi: number, velocityOverride?: number) => void;
   onNoteOff: (midi: number) => void;
   onSetSustain: (down: boolean) => void;
   onTogglePlay: () => void;
@@ -513,14 +513,17 @@ export function StudioPage({
 
   // Live keyboard & mouse piano handlers for the selected/armed track
   const handleStudioNoteOn = useCallback(
-    (midi: number) => {
+    (midi: number, velocityOverride?: number) => {
       const proj = projectRef.current;
       const track =
         proj.tracks.find((t) => t.id === selectedTrackIdRef.current) ??
         proj.tracks[0];
       if (!track) return;
 
-      const vel = settingsRef.current.velocity;
+      const vel = Math.max(
+        0.05,
+        Math.min(1, velocityOverride ?? settingsRef.current.velocity)
+      );
       const busGain = getEffectiveTrackGain(track, proj.tracks) || track.volume;
       pianoEngine.triggerLiveTrackNote(
         track.id,

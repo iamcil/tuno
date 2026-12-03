@@ -149,6 +149,15 @@ export interface AppSettings extends ToneSettings {
   qwertyOctave: number; // 1 to 5
   metronomeBpm: number;
   metronomeTimeSig: "4/4" | "3/4" | "6/8";
+  midiEnabled: boolean;
+  midiInputId: string; // "all" or specific MIDIInput.id
+  midiVelocitySensitive: boolean;
+}
+
+export interface MidiDeviceInfo {
+  id: string;
+  name: string;
+  manufacturer: string;
 }
 
 export interface KeybindItem {

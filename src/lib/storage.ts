@@ -101,6 +101,18 @@ export function getStoredSettings(): AppSettings {
         parsed.keyboardMode === "virtualpiano" || parsed.keyboardMode === "daw"
           ? parsed.keyboardMode
           : DEFAULT_SETTINGS.keyboardMode,
+      midiEnabled:
+        typeof parsed.midiEnabled === "boolean"
+          ? parsed.midiEnabled
+          : DEFAULT_SETTINGS.midiEnabled,
+      midiInputId:
+        typeof parsed.midiInputId === "string" && parsed.midiInputId.length > 0
+          ? parsed.midiInputId
+          : DEFAULT_SETTINGS.midiInputId,
+      midiVelocitySensitive:
+        typeof parsed.midiVelocitySensitive === "boolean"
+          ? parsed.midiVelocitySensitive
+          : DEFAULT_SETTINGS.midiVelocitySensitive,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

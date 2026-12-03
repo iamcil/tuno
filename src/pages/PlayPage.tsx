@@ -41,6 +41,7 @@ import { Button } from "../components/ui/Button";
 import { IconButton } from "../components/ui/IconButton";
 import { Modal } from "../components/ui/Modal";
 import { PianoKeyboard } from "../components/piano/PianoKeyboard";
+import type { UseWebMidiResult } from "../lib/useWebMidi";
 
 interface PlayPageProps {
   keys: PianoKeyInfo[];
@@ -66,6 +67,7 @@ interface PlayPageProps {
   sidebarCollapsed: boolean;
   onExpandSidebar: () => void;
   onEnterFocusMode: () => void;
+  midi: UseWebMidiResult;
 }
 
 const LABEL_MODE_OPTIONS: Array<{ value: KeyLabelMode; label: string }> = [
@@ -156,6 +158,7 @@ export function PlayPage({
   sidebarCollapsed,
   onExpandSidebar,
   onEnterFocusMode,
+  midi,
 }: PlayPageProps) {
   const [metronomeOn, setMetronomeOn] = useState(false);
   const [currentBeatIdx, setCurrentBeatIdx] = useState(0);
@@ -923,6 +926,115 @@ export function PlayPage({
                       ))}
                     </div>
                   </div>
+
+                  {/* MIDI Controller */}
+                  {midi.supported && (
+                    <div className="space-y-2 pt-3 border-t border-line-subtle">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-ink-strong">
+                          MIDI Controller
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateSettings({ midiEnabled: !settings.midiEnabled })
+                          }
+                          className={`appearance-none px-2 py-0.5 text-[11px] font-medium rounded-[var(--radius-md)] transition-colors cursor-pointer ${
+                            settings.midiEnabled
+                              ? "bg-accent text-accent-fg"
+                              : "bg-subtle text-ink-muted ring-1 ring-inset ring-line hover:text-ink-strong"
+                          }`}
+                        >
+                          {settings.midiEnabled ? "On" : "Off"}
+                        </button>
+                      </div>
+
+                      {settings.midiEnabled && (
+                        <>
+                          {midi.permissionDenied ? (
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] text-ink-subtle">
+                                Allow MIDI access to play hardware keys.
+                              </span>
+                              <Button
+                                variant="outline"
+                                size="xs"
+                                onClick={() => void midi.requestAccess()}
+                              >
+                                Connect
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5">
+                              <select
+                                aria-label="MIDI input device"
+                                value={
+                                  settings.midiInputId === "all" ||
+                                  midi.devices.some((d) => d.id === settings.midiInputId)
+                                    ? settings.midiInputId
+                                    : "all"
+                                }
+                                onChange={(e) =>
+                                  onUpdateSettings({ midiInputId: e.target.value })
+                                }
+                                className="flex-1 min-w-0 h-8 px-2 text-xs bg-subtle text-ink-strong ring-1 ring-inset ring-line rounded-[var(--radius-md)] focus:outline-none focus:ring-line-focus cursor-pointer"
+                              >
+                                <option value="all">
+                                  {midi.devices.length > 0
+                                    ? `All MIDI Inputs (${midi.devices.length})`
+                                    : "All MIDI Inputs (None detected)"}
+                                </option>
+                                {midi.devices.map((device) => (
+                                  <option key={device.id} value={device.id}>
+                                    {device.name}
+                                  </option>
+                                ))}
+                              </select>
+                              <Button
+                                variant="outline"
+                                size="xs"
+                                onClick={() => void midi.requestAccess()}
+                                title="Scan for MIDI instruments"
+                              >
+                                Scan
+                              </Button>
+                            </div>
+                          )}
+
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs text-ink-muted">
+                              Key Velocity
+                            </span>
+                            <div className="flex items-center p-0.5 bg-subtle ring-1 ring-inset ring-line rounded-[var(--radius-md)]">
+                              {(
+                                [
+                                  { value: true, label: "Dynamic" },
+                                  { value: false, label: "Fixed" },
+                                ] as const
+                              ).map((opt) => (
+                                <button
+                                  key={opt.label}
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateSettings({
+                                      midiVelocitySensitive: opt.value,
+                                    })
+                                  }
+                                  className={`appearance-none px-2 py-0.5 text-[11px] rounded-[var(--radius-md)] transition-colors cursor-pointer ${
+                                    settings.midiVelocitySensitive === opt.value
+                                      ? "bg-elevated text-ink-strong font-medium ring-1 ring-inset ring-line"
+                                      : "text-ink-muted hover:text-ink-strong"
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

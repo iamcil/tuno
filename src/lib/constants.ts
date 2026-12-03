@@ -1091,6 +1091,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   qwertyOctave: 2,
   metronomeBpm: 100,
   metronomeTimeSig: "4/4",
+  midiEnabled: true,
+  midiInputId: "all",
+  midiVelocitySensitive: true,
 };
 
 export const KEYBIND_ITEMS: KeybindItem[] = [
