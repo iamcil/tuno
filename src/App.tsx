@@ -11,11 +11,12 @@ import type {
 import {
   BUILT_IN_SOUND_PRESETS,
   DEFAULT_SETTINGS,
-  FULL_KEYBOARD_OCTAVES,
   QWERTY_CODE_TO_OFFSET,
   VP_CODE_TO_WHITE_OFFSET,
   VP_SHARPABLE_OFFSETS,
   buildKeyboardKeys,
+  clampOctaveCount,
+  clampStartOctave,
 } from "./lib/constants";
 import {
   getStoredCustomPresets,
@@ -158,12 +159,13 @@ export function App() {
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
     setSettings((prev) => {
       const next = { ...prev, ...patch };
+      next.octaveCount = clampOctaveCount(next.octaveCount);
       if (patch.keyboardMode && patch.keyboardMode !== prev.keyboardMode) {
         if (patch.keyboardMode === "virtualpiano") {
-          next.startOctave = Math.min(prev.startOctave, 3);
           next.qwertyOctave = Math.min(prev.qwertyOctave, 3);
         }
       }
+      next.startOctave = clampStartOctave(next.startOctave, next.octaveCount);
       return next;
     });
   }, []);
@@ -531,11 +533,10 @@ export function App() {
   ]);
 
   const fullKeyboardKeys = useMemo(() => {
-    if (settings.keyboardMode === "virtualpiano") {
-      return buildKeyboardKeys(Math.min(settings.startOctave, 3), 5);
-    }
-    return buildKeyboardKeys(settings.startOctave, FULL_KEYBOARD_OCTAVES);
-  }, [settings.startOctave, settings.keyboardMode]);
+    const safeCount = clampOctaveCount(settings.octaveCount);
+    const safeStart = clampStartOctave(settings.startOctave, safeCount);
+    return buildKeyboardKeys(safeStart, safeCount);
+  }, [settings.startOctave, settings.octaveCount]);
 
   const handleNavigate = (page: NavPage) => {
     if (page !== activePage) {

@@ -7,7 +7,13 @@ import type {
   ThemeMode,
   VoiceId,
 } from "../types/piano";
-import { DEFAULT_SETTINGS, VOICE_PRESETS } from "../lib/constants";
+import {
+  DEFAULT_SETTINGS,
+  MAX_OCTAVE_COUNT,
+  MIN_OCTAVE_COUNT,
+  VOICE_PRESETS,
+  clampStartOctave,
+} from "../lib/constants";
 import { PageHeading } from "../components/layout/PageHeading";
 import { Button } from "../components/ui/Button";
 import { IconButton } from "../components/ui/IconButton";
@@ -349,35 +355,67 @@ export function SettingsPage({
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-line-subtle">
           <div>
-            <div className="text-sm font-medium text-ink">Keyboard View Octave</div>
+            <div className="text-sm font-medium text-ink">Octaves Displayed</div>
             <div className="text-xs text-ink-subtle">
-              {settings.keyboardMode === "virtualpiano"
-                ? "Lowest C note of the full 5-octave (61-key) keyboard."
-                : "Lowest C note of the full 4-octave keyboard (shift up or down anytime)."}
+              Choose how many octaves are visible on the keyboard at once (1–7).
             </div>
           </div>
           <div className="flex items-center p-1 bg-subtle border border-line rounded-[var(--radius-lg)] self-start">
-            {(settings.keyboardMode === "virtualpiano" ? [1, 2, 3] : [1, 2, 3, 4]).map(
-              (oct) => {
-                const span = settings.keyboardMode === "virtualpiano" ? 5 : 4;
-                return (
-                  <button
-                    key={oct}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({ startOctave: oct, qwertyOctave: oct })
-                    }
-                    className={`px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-md)] transition-colors cursor-pointer whitespace-nowrap ${
-                      settings.startOctave === oct
-                        ? "bg-elevated text-ink-strong font-medium border border-line"
-                        : "text-ink-muted hover:text-ink-strong border border-transparent"
-                    }`}
-                  >
-                    C{oct}–C{oct + span}
-                  </button>
-                );
-              }
-            )}
+            {Array.from(
+              { length: MAX_OCTAVE_COUNT - MIN_OCTAVE_COUNT + 1 },
+              (_, idx) => MIN_OCTAVE_COUNT + idx
+            ).map((count) => (
+              <button
+                key={count}
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({
+                    octaveCount: count,
+                    startOctave: clampStartOctave(settings.startOctave, count),
+                  })
+                }
+                className={`px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-[var(--radius-md)] transition-colors cursor-pointer whitespace-nowrap ${
+                  settings.octaveCount === count
+                    ? "bg-elevated text-ink-strong font-medium border border-line"
+                    : "text-ink-muted hover:text-ink-strong border border-transparent"
+                }`}
+              >
+                {count}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-line-subtle">
+          <div>
+            <div className="text-sm font-medium text-ink">Keyboard View Octave</div>
+            <div className="text-xs text-ink-subtle">
+              Lowest C note of the visible {settings.octaveCount}-octave keyboard (C1–C8 range).
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center p-1 bg-subtle border border-line rounded-[var(--radius-lg)] self-start">
+            {Array.from(
+              { length: Math.max(1, 8 - settings.octaveCount) },
+              (_, idx) => idx + 1
+            ).map((oct) => {
+              const span = settings.octaveCount;
+              return (
+                <button
+                  key={oct}
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({ startOctave: oct, qwertyOctave: oct })
+                  }
+                  className={`px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-md)] transition-colors cursor-pointer whitespace-nowrap ${
+                    settings.startOctave === oct
+                      ? "bg-elevated text-ink-strong font-medium border border-line"
+                      : "text-ink-muted hover:text-ink-strong border border-transparent"
+                  }`}
+                >
+                  C{oct}–C{oct + span}
+                </button>
+              );
+            })}
           </div>
         </div>
 

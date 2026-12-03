@@ -120,7 +120,8 @@ export interface ScaleDefinition {
 export interface AppSettings extends ToneSettings {
   keyboardMode: KeyboardMode;
   keyLabelMode: KeyLabelMode;
-  startOctave: number; // 1 to 4 (full 4-octave range)
+  startOctave: number; // 1 to 7 (clamped to 8 - octaveCount)
+  octaveCount: number; // 1 to 7 octaves displayed at a time
   qwertyOctave: number; // 1 to 5
   metronomeBpm: number;
   metronomeTimeSig: "4/4" | "3/4" | "6/8";

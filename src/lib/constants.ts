@@ -9,6 +9,20 @@ import type {
 
 export const APP_NAME = "Tuno";
 export const FULL_KEYBOARD_OCTAVES = 4;
+export const MIN_OCTAVE_COUNT = 1;
+export const MAX_OCTAVE_COUNT = 7;
+
+export function clampOctaveCount(count: number): number {
+  if (!Number.isFinite(count)) return FULL_KEYBOARD_OCTAVES;
+  return Math.max(MIN_OCTAVE_COUNT, Math.min(MAX_OCTAVE_COUNT, Math.round(count)));
+}
+
+export function clampStartOctave(startOctave: number, octaveCount: number): number {
+  const safeCount = clampOctaveCount(octaveCount);
+  const maxStart = Math.max(1, 8 - safeCount);
+  if (!Number.isFinite(startOctave)) return 1;
+  return Math.max(1, Math.min(maxStart, Math.round(startOctave)));
+}
 
 export const NOTE_NAMES = [
   "C",
@@ -375,6 +389,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   keyboardMode: "daw",
   keyLabelMode: "both",
   startOctave: 2,
+  octaveCount: FULL_KEYBOARD_OCTAVES,
   qwertyOctave: 2,
   metronomeBpm: 100,
   metronomeTimeSig: "4/4",

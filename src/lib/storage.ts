@@ -5,7 +5,11 @@ import type {
   StudioProject,
   ThemeMode,
 } from "../types/piano";
-import { DEFAULT_SETTINGS } from "./constants";
+import {
+  DEFAULT_SETTINGS,
+  clampOctaveCount,
+  clampStartOctave,
+} from "./constants";
 
 const THEME_KEY = "klavier_theme";
 const ZOOM_KEY = "klavier_app_zoom";
@@ -70,9 +74,22 @@ export function getStoredSettings(): AppSettings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
+    const octaveCount = clampOctaveCount(
+      typeof parsed.octaveCount === "number"
+        ? parsed.octaveCount
+        : DEFAULT_SETTINGS.octaveCount
+    );
+    const startOctave = clampStartOctave(
+      typeof parsed.startOctave === "number"
+        ? parsed.startOctave
+        : DEFAULT_SETTINGS.startOctave,
+      octaveCount
+    );
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      octaveCount,
+      startOctave,
       keyboardMode:
         parsed.keyboardMode === "virtualpiano" || parsed.keyboardMode === "daw"
           ? parsed.keyboardMode

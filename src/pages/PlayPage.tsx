@@ -25,7 +25,10 @@ import type {
 } from "../types/piano";
 import {
   DEFAULT_SETTINGS,
+  MAX_OCTAVE_COUNT,
+  MIN_OCTAVE_COUNT,
   VOICE_PRESETS,
+  clampStartOctave,
   midiToNoteName,
 } from "../lib/constants";
 import { detectChord } from "../lib/musicTheory";
@@ -310,8 +313,8 @@ export function PlayPage({
   };
 
   const isVirtualPiano = settings.keyboardMode === "virtualpiano";
-  const maxStartOctave = isVirtualPiano ? 3 : 4;
-  const octaveSpan = isVirtualPiano ? 5 : 4;
+  const octaveSpan = settings.octaveCount;
+  const maxStartOctave = Math.max(1, 8 - octaveSpan);
   const maxTypingOctave = isVirtualPiano ? 3 : 5;
 
   return (
@@ -381,8 +384,48 @@ export function PlayPage({
             </div>
           </div>
 
-          {/* Right: Metronome, Options, Record */}
+          {/* Right: Octaves, Metronome, Options, Record */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* Quick Visible Octaves Stepper */}
+            <div
+              className="flex items-center h-9 bg-subtle border border-line rounded-[var(--radius-lg)] px-1 gap-0.5"
+              title="Number of octaves displayed at a time"
+            >
+              <IconButton
+                variant="ghost"
+                size="xs"
+                label="Show fewer octaves"
+                disabled={octaveSpan <= MIN_OCTAVE_COUNT}
+                onClick={() => {
+                  const nextCount = Math.max(MIN_OCTAVE_COUNT, octaveSpan - 1);
+                  onUpdateSettings({
+                    octaveCount: nextCount,
+                    startOctave: clampStartOctave(settings.startOctave, nextCount),
+                  });
+                }}
+              >
+                <Minus className="w-3 h-3" strokeWidth={2} />
+              </IconButton>
+              <span className="text-xs font-mono tabular-nums text-ink-strong min-w-[3.25rem] text-center whitespace-nowrap">
+                {octaveSpan} Oct
+              </span>
+              <IconButton
+                variant="ghost"
+                size="xs"
+                label="Show more octaves"
+                disabled={octaveSpan >= MAX_OCTAVE_COUNT}
+                onClick={() => {
+                  const nextCount = Math.min(MAX_OCTAVE_COUNT, octaveSpan + 1);
+                  onUpdateSettings({
+                    octaveCount: nextCount,
+                    startOctave: clampStartOctave(settings.startOctave, nextCount),
+                  });
+                }}
+              >
+                <Plus className="w-3 h-3" strokeWidth={2} />
+              </IconButton>
+            </div>
+
             {/* Metronome Dropdown Menu */}
             <div ref={metronomeMenuRef} className="relative">
               <button
@@ -544,7 +587,45 @@ export function PlayPage({
 
                   {/* Octave Controls */}
                   <div className="space-y-2.5 pt-3 border-t border-line-subtle">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-ink-strong">
+                          Octaves Shown
+                        </span>
+                        <span className="text-2xs font-mono tabular-nums text-ink-subtle">
+                          {octaveSpan} {octaveSpan === 1 ? "octave" : "octaves"}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-7 gap-1 p-1 bg-subtle border border-line rounded-[var(--radius-lg)]">
+                        {Array.from(
+                          { length: MAX_OCTAVE_COUNT - MIN_OCTAVE_COUNT + 1 },
+                          (_, idx) => MIN_OCTAVE_COUNT + idx
+                        ).map((count) => (
+                          <button
+                            key={count}
+                            type="button"
+                            onClick={() =>
+                              onUpdateSettings({
+                                octaveCount: count,
+                                startOctave: clampStartOctave(
+                                  settings.startOctave,
+                                  count
+                                ),
+                              })
+                            }
+                            className={`py-1 text-xs font-mono tabular-nums rounded-[var(--radius-md)] transition-colors cursor-pointer ${
+                              octaveSpan === count
+                                ? "bg-elevated text-ink-strong font-medium border border-line"
+                                : "text-ink-muted hover:text-ink-strong border border-transparent"
+                            }`}
+                          >
+                            {count}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
                       <span className="text-xs text-ink-muted">Piano Range</span>
                       <div className="flex items-center gap-1">
                         <IconButton
