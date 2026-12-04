@@ -29,14 +29,8 @@ export function TopBar({ activePage, onOpenMobileMenu }: TopBarProps) {
         >
           <Menu className="w-4 h-4" strokeWidth={1.75} />
         </IconButton>
-        <span className="flex items-center gap-1.5 font-display text-sm font-semibold text-ink-strong truncate">
-          <img
-            src="./logo.svg"
-            alt=""
-            aria-hidden="true"
-            className="w-5 h-5 shrink-0 invert dark:invert-0"
-          />
-          <span className="truncate">{APP_NAME}</span>
+        <span className="font-display text-sm font-semibold text-ink-strong truncate">
+          {APP_NAME}
         </span>
       </div>
       <span className="text-xs text-ink-subtle whitespace-nowrap">

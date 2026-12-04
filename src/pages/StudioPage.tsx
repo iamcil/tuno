@@ -75,6 +75,10 @@ const SNAP_OPTIONS: Array<{ value: SnapDivision; label: string }> = [
 const TIMELINE_PX_PER_BEAT = 48;
 const ROLL_ZOOM_LEVELS = [32, 44, 56, 76, 96] as const;
 const MAX_UNDO_HISTORY = 40;
+const TRACKS_HEIGHT_STORAGE_KEY = "klavier_studio_tracks_height";
+const DEFAULT_TRACKS_HEIGHT = 170;
+const MIN_TRACKS_HEIGHT = 72;
+const SPLIT_HANDLE_HEIGHT = 12;
 
 function formatBarBeatClock(beat: number, beatsPerBar: number): string {
   const safeBeat = Math.max(0, beat);
@@ -111,6 +115,20 @@ export function StudioPage({
   const [rollPxPerBeat, setRollPxPerBeat] = useState<number>(56);
   const [followPlayhead, setFollowPlayhead] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
+  const [tracksHeight, setTracksHeight] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem(TRACKS_HEIGHT_STORAGE_KEY);
+      const parsed = raw ? Number(raw) : NaN;
+      if (Number.isFinite(parsed) && parsed >= MIN_TRACKS_HEIGHT) {
+        return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return DEFAULT_TRACKS_HEIGHT;
+  });
+  const [workspaceHeight, setWorkspaceHeight] = useState<number>(0);
+  const [isResizingSplit, setIsResizingSplit] = useState(false);
 
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
@@ -155,7 +173,13 @@ export function StudioPage({
   const timelineScrollRef = useRef<HTMLDivElement>(null);
   const trackListScrollRef = useRef<HTMLDivElement>(null);
   const lanesScrollRef = useRef<HTMLDivElement>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
   const syncingTrackScrollRef = useRef(false);
+  const splitDragRef = useRef<{
+    startY: number;
+    startHeight: number;
+    scale: number;
+  } | null>(null);
 
   const syncHistoryFlags = useCallback(() => {
     setCanUndo(undoStackRef.current.length > 0);
@@ -195,6 +219,32 @@ export function StudioPage({
   useEffect(() => {
     setStoredStudioProject(project);
   }, [project]);
+
+  // Persist Studio tracks pane height
+  useEffect(() => {
+    try {
+      localStorage.setItem(TRACKS_HEIGHT_STORAGE_KEY, String(Math.round(tracksHeight)));
+    } catch {
+      // ignore
+    }
+  }, [tracksHeight]);
+
+  // Observe Studio workspace height so split bounds stay valid on window/keyboard resize
+  useEffect(() => {
+    const el = workspaceRef.current;
+    if (!el) return;
+    const updateHeight = () => {
+      setWorkspaceHeight(el.clientHeight);
+    };
+    updateHeight();
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(updateHeight);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener("resize", updateHeight);
+    return () => window.removeEventListener("resize", updateHeight);
+  }, []);
 
   // Ensure selected track stays valid
   useEffect(() => {
@@ -1102,6 +1152,70 @@ export function StudioPage({
     });
   };
 
+  const minEditorHeight = showKeyboard ? 240 : 150;
+  const maxTracksHeight =
+    workspaceHeight > 0
+      ? Math.max(
+          MIN_TRACKS_HEIGHT,
+          workspaceHeight - SPLIT_HANDLE_HEIGHT - minEditorHeight
+        )
+      : 480;
+
+  const clampTracksHeight = useCallback(
+    (h: number) =>
+      Math.max(MIN_TRACKS_HEIGHT, Math.min(maxTracksHeight, Math.round(h))),
+    [maxTracksHeight]
+  );
+
+  const effectiveTracksHeight = clampTracksHeight(tracksHeight);
+
+  useEffect(() => {
+    if (!isResizingSplit) return;
+    const prevCursor = document.body.style.cursor;
+    const prevUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = "row-resize";
+    document.body.style.userSelect = "none";
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const drag = splitDragRef.current;
+      if (!drag) return;
+      const deltaY = (e.clientY - drag.startY) / drag.scale;
+      setTracksHeight(clampTracksHeight(drag.startHeight + deltaY));
+    };
+
+    const handlePointerUp = () => {
+      splitDragRef.current = null;
+      setIsResizingSplit(false);
+    };
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp);
+    window.addEventListener("pointercancel", handlePointerUp);
+    return () => {
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevUserSelect;
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("pointercancel", handlePointerUp);
+    };
+  }, [isResizingSplit, clampTracksHeight]);
+
+  const handleSplitPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const wsEl = workspaceRef.current;
+    const scale =
+      wsEl && wsEl.clientHeight > 0
+        ? wsEl.getBoundingClientRect().height / wsEl.clientHeight
+        : 1;
+    splitDragRef.current = {
+      startY: e.clientY,
+      startHeight: effectiveTracksHeight,
+      scale: scale || 1,
+    };
+    setIsResizingSplit(true);
+  };
+
   const totalBeats = project.totalBars * project.beatsPerBar;
   const timelineWidth = totalBeats * TIMELINE_PX_PER_BEAT;
   const timelinePlayheadX = Math.max(
@@ -1419,27 +1533,32 @@ export function StudioPage({
         </div>
       </section>
 
-      {/* Multi-Track Arrangement Timeline */}
-      <section className="bg-surface border border-line rounded-[var(--radius-xl)] overflow-hidden flex shrink-0">
-        {/* Track Controls Column */}
-        <div className="w-60 sm:w-72 shrink-0 border-r border-line bg-sidebar flex flex-col">
-          <div className="h-8 px-3 border-b border-line flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-muted">Tracks</span>
-            <button
-              type="button"
-              onClick={addTrack}
-              className="inline-flex items-center gap-1 text-xs font-medium text-ink-strong hover:opacity-75 cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5" strokeWidth={2} />
-              <span>Add Track</span>
-            </button>
-          </div>
+      {/* Resizable Multi-Track + Key-Editor Workspace */}
+      <div ref={workspaceRef} className="flex-1 min-h-0 flex flex-col">
+        {/* Multi-Track Arrangement Timeline */}
+        <section
+          style={{ height: `${effectiveTracksHeight}px` }}
+          className="bg-surface border border-line rounded-[var(--radius-xl)] overflow-hidden flex shrink-0"
+        >
+          {/* Track Controls Column */}
+          <div className="w-60 sm:w-72 shrink-0 border-r border-line bg-sidebar flex flex-col min-h-0">
+            <div className="h-8 px-3 border-b border-line flex items-center justify-between shrink-0">
+              <span className="text-xs font-medium text-ink-muted">Tracks</span>
+              <button
+                type="button"
+                onClick={addTrack}
+                className="inline-flex items-center gap-1 text-xs font-medium text-ink-strong hover:opacity-75 cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" strokeWidth={2} />
+                <span>Add Track</span>
+              </button>
+            </div>
 
-          <div
-            ref={trackListScrollRef}
-            onScroll={() => handleSyncTrackScroll("list")}
-            className="max-h-56 overflow-y-auto divide-y divide-line-subtle"
-          >
+            <div
+              ref={trackListScrollRef}
+              onScroll={() => handleSyncTrackScroll("list")}
+              className="flex-1 min-h-0 overflow-y-auto divide-y divide-line-subtle"
+            >
             {project.tracks.map((track) => {
               const selected = track.id === selectedTrack?.id;
               const isDimmed = anySolo ? !track.solo : track.mute;
@@ -1613,9 +1732,12 @@ export function StudioPage({
         {/* Timeline Ruler + Arrangement Note Lanes */}
         <div
           ref={timelineScrollRef}
-          className="flex-1 min-w-0 overflow-x-auto relative select-none"
+          className="flex-1 min-w-0 overflow-x-auto relative select-none flex flex-col min-h-0"
         >
-          <div style={{ width: `${timelineWidth}px` }} className="relative">
+          <div
+            style={{ width: `${timelineWidth}px` }}
+            className="relative flex-1 min-h-0 flex flex-col"
+          >
             {/* Bar/Beat Ruler */}
             <div
               onPointerDown={(e) => {
@@ -1624,7 +1746,7 @@ export function StudioPage({
                 const beat = Math.floor((x / TIMELINE_PX_PER_BEAT) * 2) / 2;
                 handleSeekBeat(beat);
               }}
-              className="h-8 border-b border-line bg-subtle-soft relative cursor-pointer"
+              className="h-8 shrink-0 border-b border-line bg-subtle-soft relative cursor-pointer"
               title="Click to seek playhead"
             >
               {project.loopEnabled && (
@@ -1659,7 +1781,7 @@ export function StudioPage({
             <div
               ref={lanesScrollRef}
               onScroll={() => handleSyncTrackScroll("lanes")}
-              className="max-h-56 overflow-y-auto divide-y divide-line-subtle"
+              className="flex-1 min-h-0 overflow-y-auto divide-y divide-line-subtle"
             >
               {project.tracks.map((track) => {
                 const selected = track.id === selectedTrack?.id;
@@ -1767,8 +1889,44 @@ export function StudioPage({
         </div>
       </section>
 
+      {/* Draggable Vertical Divider between Tracks and Key-Editor */}
+      <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize tracks and key editor"
+        aria-valuenow={effectiveTracksHeight}
+        aria-valuemin={MIN_TRACKS_HEIGHT}
+        aria-valuemax={Math.round(maxTracksHeight)}
+        tabIndex={0}
+        onPointerDown={handleSplitPointerDown}
+        onDoubleClick={() => setTracksHeight(clampTracksHeight(DEFAULT_TRACKS_HEIGHT))}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowUp") {
+            e.preventDefault();
+            e.stopPropagation();
+            const step = e.shiftKey ? 48 : 16;
+            setTracksHeight((h) => clampTracksHeight(h - step));
+          } else if (e.key === "ArrowDown") {
+            e.preventDefault();
+            e.stopPropagation();
+            const step = e.shiftKey ? 48 : 16;
+            setTracksHeight((h) => clampTracksHeight(h + step));
+          }
+        }}
+        title="Drag to resize tracks and key editor (double-click to reset)"
+        className="group h-3 shrink-0 flex items-center justify-center cursor-row-resize select-none touch-none focus:outline-none"
+      >
+        <div
+          className={`h-1 rounded-full transition-all ${
+            isResizingSplit
+              ? "w-16 bg-ink-strong"
+              : "w-10 bg-line-strong group-hover:w-14 group-hover:bg-ink-muted group-focus-visible:w-14 group-focus-visible:bg-ink-strong"
+          }`}
+        />
+      </div>
+
       {/* Piano Roll + Optional Playable Keyboard Dock */}
-      <section className="bg-surface border border-line rounded-[var(--radius-xl)] overflow-hidden flex flex-col flex-1 min-h-[280px]">
+      <section className="bg-surface border border-line rounded-[var(--radius-xl)] overflow-hidden flex flex-col flex-1 min-h-[150px]">
         {/* Piano Roll Header Toolbar */}
         <div className="px-4 py-2 border-b border-line bg-subtle-soft flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 text-xs min-w-0">
@@ -2109,6 +2267,7 @@ export function StudioPage({
           </div>
         )}
       </section>
+      </div>
     </div>
   );
 }

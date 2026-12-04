@@ -35,7 +35,7 @@ import { pianoEngine } from "./audio/pianoEngine";
 import { useWebMidi } from "./lib/useWebMidi";
 import { Sidebar } from "./components/layout/Sidebar";
 import { TopBar } from "./components/layout/TopBar";
-import { Button } from "./components/ui/Button";
+import { IconButton } from "./components/ui/IconButton";
 import { PianoKeyboard } from "./components/piano/PianoKeyboard";
 import { PlayPage } from "./pages/PlayPage";
 import { StudioPage, type StudioInputBridge } from "./pages/StudioPage";
@@ -613,14 +613,14 @@ export function App() {
           <div className="relative w-full h-full flex flex-col items-center justify-center p-4 sm:p-8 bg-canvas">
             <div className="w-full max-w-6xl space-y-3">
               <div className="flex justify-end">
-                <Button
+                <IconButton
                   variant="outline"
-                  size="xs"
+                  size="sm"
+                  label="Exit Focus (Esc)"
                   onClick={() => setFocusMode(false)}
                 >
-                  <Minimize2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                  <span>Exit Focus</span>
-                </Button>
+                  <Minimize2 className="w-4 h-4" strokeWidth={1.75} />
+                </IconButton>
               </div>
               <div className="border border-line rounded-[var(--radius-xl)] overflow-hidden bg-surface">
                 <PianoKeyboard
